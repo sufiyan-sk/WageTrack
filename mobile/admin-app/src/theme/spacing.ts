@@ -1,0 +1,15 @@
+export const spacing = {
+    xxs: 4,
+    xs: 8,
+    sm: 12,
+    md: 16,
+    lg: 20,
+    xl: 24,
+    xxl: 32,
+    screenHorizontal: 18,
+    cardPadding: 16,
+    heroPadding: 20,
+    sectionGap: 20,
+    listItemGap: 12,
+    bottomNavClearance: 116,
+} as const;

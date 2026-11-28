@@ -1,28 +1,28 @@
 {
-  "expo": {
-    "name": "WageTrack Admin",
-    "slug": "wagetrack-admin",
-    "version": "0.1.0",
-    "orientation": "portrait",
-    "scheme": "wagetrack-admin",
-    "userInterfaceStyle": "light",
-    "newArchEnabled": true,
-    "ios": {
-      "supportsTablet": false,
-      "bundleIdentifier": "com.wagetrack.admin"
-    },
-    "android": {
-      "package": "com.wagetrack.admin",
-      "adaptiveIcon": {
-        "backgroundColor": "#4A25AA"
-      }
-    },
-    "web": {
-      "bundler": "metro"
-    },
-    "plugins": ["expo-router"],
-    "experiments": {
-      "typedRoutes": true
+    "expo": {
+        "name": "WageTrack Admin",
+        "slug": "wagetrack-admin",
+        "version": "0.1.0",
+        "orientation": "portrait",
+        "scheme": "wagetrack-admin",
+        "userInterfaceStyle": "light",
+        "newArchEnabled": true,
+        "ios": {
+            "supportsTablet": false,
+            "bundleIdentifier": "com.wagetrack.admin"
+        },
+        "android": {
+            "package": "com.wagetrack.admin",
+            "adaptiveIcon": {
+                "backgroundColor": "#4A25AA"
+            }
+        },
+        "web": {
+            "bundler": "metro"
+        },
+        "plugins": ["expo-router"],
+        "experiments": {
+            "typedRoutes": true
+        }
     }
-  }
 }

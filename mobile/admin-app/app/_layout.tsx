@@ -8,12 +8,17 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { queryClient } from "@/lib/queryClient";
 
 export default function RootLayout() {
-  return (
-    <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false }} />
-      </QueryClientProvider>
-    </SafeAreaProvider>
-  );
+    return (
+        <SafeAreaProvider>
+            <QueryClientProvider client={queryClient}>
+                <StatusBar style="dark" />
+                <Stack
+                    screenOptions={{
+                        headerShown: false,
+                        animation: "fade",
+                    }}
+                />
+            </QueryClientProvider>
+        </SafeAreaProvider>
+    );
 }
