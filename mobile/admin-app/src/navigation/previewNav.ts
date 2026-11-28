@@ -19,7 +19,7 @@ export const PREVIEW_NAV_ITEMS: BottomNavItem[] = [
     },
     {
         key: "attendance",
-        label: "Attendance",
+        label: "Quick Mark",
         icon: "checkmark-done-outline",
         isCenterAction: true,
     },
@@ -46,7 +46,7 @@ export function navigateToPreviewTab(key: string): void {
             router.replace("/directory");
             break;
         case "attendance":
-            router.replace("/attendance");
+            router.replace({ pathname: "/attendance", params: { mode: "quick" } });
             break;
         case "wages":
             router.replace("/wages");

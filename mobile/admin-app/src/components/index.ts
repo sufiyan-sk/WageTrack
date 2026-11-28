@@ -1,5 +1,12 @@
 export { AppHeader, type AppHeaderProps, type HeaderAction } from "./AppHeader";
 export { AttendanceCard, type AttendanceCardProps } from "./AttendanceCard";
+export { AttendanceDetailSheet, type AttendanceDetailSheetProps } from "./AttendanceDetailSheet";
+export {
+    AttendanceLocationMapSheet,
+    type AttendanceLocationMapSheetProps,
+} from "./AttendanceLocationMapSheet";
+export { AttendanceSummaryStrip, type AttendanceSummaryStripProps } from "./AttendanceSummaryStrip";
+export { AttendanceUndoBanner, type AttendanceUndoBannerProps } from "./AttendanceUndoBanner";
 export {
     BottomNavigation,
     type BottomNavItem,
@@ -15,6 +22,8 @@ export { FormInput, type FormInputProps } from "./FormInput";
 export { LoadingState, type LoadingStateProps } from "./LoadingState";
 export { PaymentCard, type PaymentCardProps } from "./PaymentCard";
 export { PrimaryButton, type PrimaryButtonProps } from "./PrimaryButton";
+export { QuickAttendanceRow, type QuickAttendanceRowProps } from "./QuickAttendanceRow";
+export { QuickBulkActionCard, type QuickBulkActionCardProps } from "./QuickBulkActionCard";
 export { SearchBar, type SearchBarProps } from "./SearchBar";
 export { SecondaryButton, type SecondaryButtonProps } from "./SecondaryButton";
 export { StatusBadge, type BadgeTone, type StatusBadgeProps } from "./StatusBadge";

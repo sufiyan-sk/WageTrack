@@ -1,40 +1,175 @@
-import { router } from "expo-router";
-import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
     AppHeader,
-    AttendanceCard,
+    AttendanceDetailSheet,
+    AttendanceLocationMapSheet,
+    AttendanceSummaryStrip,
+    AttendanceUndoBanner,
     BottomNavigation,
-    ConfirmationDialog,
-    DateSelector,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+    QuickAttendanceRow,
+    QuickBulkActionCard,
     SearchBar,
-    SecondaryButton,
-    type DatePeriod,
 } from "@/components";
-import { DEV_ATTENDANCE_LIST } from "@/data/devSampleData";
+import {
+    DEV_ATTENDANCE_DATES,
+    DEV_BRANCH_OPTIONS,
+    DEV_SHIFT_OPTIONS,
+} from "@/features/attendance/mockAttendanceService";
+import type {
+    AttendanceFilterTab,
+    AttendanceStatus,
+    QuickAttendanceEmployee,
+} from "@/features/attendance/types";
+import { useQuickAttendance } from "@/features/attendance/useQuickAttendance";
 import { navigateToPreviewTab, PREVIEW_NAV_ITEMS } from "@/navigation/previewNav";
-import { borderRadius, colors, shadows, spacing, typography } from "@/theme";
+import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
 
-const DATE_LABELS = ["Nov 26, 2026", "Nov 27, 2026", "Nov 28, 2026"];
+const FILTER_TABS: { key: AttendanceFilterTab; label: string }[] = [
+    { key: "ALL", label: "All" },
+    { key: "UNMARKED", label: "Unmarked" },
+    { key: "PRESENT", label: "Present" },
+    { key: "HALF_DAY", label: "Half Day" },
+    { key: "ABSENT", label: "Absent" },
+    { key: "LEAVE", label: "Leave" },
+];
 
-export default function AttendanceListPreviewScreen() {
-    const [period, setPeriod] = useState<DatePeriod>("day");
-    const [dateIdx, setDateIdx] = useState(2);
-    const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState("All");
-    const [mapPreviewOpen, setMapPreviewOpen] = useState(false);
+export default function QuickAttendanceScreen() {
+    const params = useLocalSearchParams<{ mode?: string }>();
+    const scrollRef = useRef<ScrollView>(null);
 
-    const visibleItems = DEV_ATTENDANCE_LIST.filter((item) => {
-        const matchesStatus = statusFilter === "All" || item.statusLabel === statusFilter;
-        const q = search.trim().toLowerCase();
-        const matchesSearch =
-            q.length === 0 ||
-            item.employeeName.toLowerCase().includes(q) ||
-            item.branchName.toLowerCase().includes(q);
-        return matchesStatus && matchesSearch;
+    const [dateIndex, setDateIndex] = useState(2);
+    const [selectedBranch, setSelectedBranch] = useState<string>(DEV_BRANCH_OPTIONS[0]);
+    const [selectedShift, setSelectedShift] = useState<string>(DEV_SHIFT_OPTIONS[0]);
+    const [filterTab, setFilterTab] = useState<AttendanceFilterTab>(
+        params.mode === "quick" ? "UNMARKED" : "ALL",
+    );
+    const [quickModeActive, setQuickModeActive] = useState(params.mode === "quick");
+    const [searchQuery, setSearchQuery] = useState("");
+
+    const [selectorModalOpen, setSelectorModalOpen] = useState(false);
+    const [mapSheetOpen, setMapSheetOpen] = useState(false);
+    const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
+
+    const activeDate = DEV_ATTENDANCE_DATES[dateIndex] ?? DEV_ATTENDANCE_DATES[2];
+
+    useEffect(() => {
+        if (params.mode === "quick") {
+            setQuickModeActive(true);
+            setFilterTab("UNMARKED");
+        }
+    }, [params.mode]);
+
+    const {
+        rosterQuery,
+        markSingleMutation,
+        bulkMarkMutation,
+        undoMutation,
+        inFlightEmployeeIds,
+        banner,
+        dismissBanner,
+    } = useQuickAttendance({
+        dateKey: activeDate.key,
+        branch: selectedBranch,
+        shift: selectedShift,
     });
+
+    const summary = rosterQuery.data?.summary ?? {
+        present: 0,
+        halfDay: 0,
+        absent: 0,
+        unmarked: 0,
+        leave: 0,
+        total: 0,
+    };
+
+    const records = useMemo(() => rosterQuery.data?.records ?? [], [rosterQuery.data]);
+
+    const selectedEmployee = useMemo(
+        () => records.find((r) => r.id === selectedEmployeeId) ?? null,
+        [records, selectedEmployeeId],
+    );
+
+    const filteredRecords = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return records.filter((item) => {
+            const matchesTab = filterTab === "ALL" || item.status === filterTab;
+            const matchesSearch =
+                q.length === 0 ||
+                item.employeeName.toLowerCase().includes(q) ||
+                item.branchName.toLowerCase().includes(q) ||
+                item.employeeCode.toLowerCase().includes(q);
+            return matchesTab && matchesSearch;
+        });
+    }, [records, filterTab, searchQuery]);
+
+    const getTabCount = (key: AttendanceFilterTab): number => {
+        switch (key) {
+            case "ALL":
+                return summary.total;
+            case "UNMARKED":
+                return summary.unmarked;
+            case "PRESENT":
+                return summary.present;
+            case "HALF_DAY":
+                return summary.halfDay;
+            case "ABSENT":
+                return summary.absent;
+            case "LEAVE":
+                return summary.leave;
+        }
+    };
+
+    const handleQuickMarkPresent = (employee: QuickAttendanceEmployee) => {
+        if (employee.status !== "UNMARKED") return;
+        markSingleMutation.mutate({
+            dateKey: activeDate.key,
+            employeeId: employee.id,
+            status: "PRESENT",
+        });
+    };
+
+    const handleUpdateFromDetail = (
+        employeeId: string,
+        status: AttendanceStatus,
+        reason?: string,
+    ) => {
+        markSingleMutation.mutate(
+            {
+                dateKey: activeDate.key,
+                employeeId,
+                status,
+                ...(reason ? { reason } : {}),
+            },
+            {
+                onSuccess: () => {
+                    setSelectedEmployeeId(null);
+                },
+            },
+        );
+    };
+
+    const handleBottomNavSelect = (key: string) => {
+        if (key === "attendance") {
+            setQuickModeActive(true);
+            setFilterTab("UNMARKED");
+            scrollRef.current?.scrollTo({ y: 0, animated: true });
+            return;
+        }
+        navigateToPreviewTab(key);
+    };
+
+    const shiftShortLabel =
+        selectedShift === "All Shifts"
+            ? "All Shifts"
+            : (selectedShift.split(" (")[0] ?? selectedShift);
 
     return (
         <SafeAreaView
@@ -43,68 +178,174 @@ export default function AttendanceListPreviewScreen() {
             edges={["top"]}
         >
             <ScrollView
+                ref={scrollRef}
                 className="flex-1"
                 contentContainerStyle={{
                     paddingHorizontal: spacing.screenHorizontal,
-                    paddingBottom: spacing.bottomNavClearance,
+                    paddingBottom: banner ? 170 : spacing.bottomNavClearance,
                 }}
                 showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
             >
+                {/* 1. Attendance Header */}
                 <AppHeader
                     title="Attendance"
-                    subtitle="Check-ins, GPS coordinates & corrections"
+                    subtitle={`${activeDate.label} · ${selectedBranch}`}
                     showBack
                     onBackPress={() => router.replace("/")}
                     actions={[
                         {
+                            icon: "options-outline",
+                            accessibilityLabel: "Select branch and shift",
+                            onPress: () => setSelectorModalOpen(true),
+                        },
+                        {
                             icon: "location-outline",
-                            accessibilityLabel: "Preview map modal",
-                            onPress: () => setMapPreviewOpen(true),
+                            accessibilityLabel: "Open check-in locations map",
+                            onPress: () => setMapSheetOpen(true),
                         },
                     ]}
                 />
 
-                <DateSelector
-                    label={DATE_LABELS[dateIdx] ?? "Nov 28, 2026"}
-                    sublabel={period === "day" ? "Saturday · All Shifts" : "Consolidated Period"}
-                    period={period}
-                    onPeriodChange={setPeriod}
-                    onPrev={() => setDateIdx((prev) => Math.max(0, prev - 1))}
-                    onNext={() => setDateIdx((prev) => Math.min(DATE_LABELS.length - 1, prev + 1))}
-                />
+                {/* Compact Date + Branch/Shift Selector Bar */}
+                <View className="flex-row items-center gap-2">
+                    <View
+                        className="flex-1 flex-row items-center justify-between px-1.5 py-1.5"
+                        style={[
+                            shadows.card,
+                            {
+                                backgroundColor: colors.surface,
+                                borderRadius: borderRadius.md,
+                                borderWidth: 1,
+                                borderColor: colors.borderSubtle,
+                            },
+                        ]}
+                    >
+                        <TouchableOpacity
+                            onPress={() => setDateIndex((i) => Math.max(0, i - 1))}
+                            disabled={dateIndex === 0}
+                            activeOpacity={0.75}
+                            accessibilityRole="button"
+                            accessibilityLabel="Previous date"
+                            style={{
+                                width: 34,
+                                height: 34,
+                                borderRadius: borderRadius.sm,
+                                backgroundColor: colors.surfaceMuted,
+                                alignItems: "center",
+                                justifyContent: "center",
+                                opacity: dateIndex === 0 ? 0.45 : 1,
+                            }}
+                        >
+                            <Ionicons
+                                name="chevron-back"
+                                size={iconSizes.sm}
+                                color={colors.textMain}
+                            />
+                        </TouchableOpacity>
 
-                <View className="mt-4 flex-row gap-2.5">
-                    {[
-                        { label: "Present", value: "42", bg: colors.successSoft, text: "#1B8A56" },
-                        { label: "Half Day", value: "3", bg: colors.warningSoft, text: "#A87414" },
-                        { label: "Absent", value: "3", bg: colors.dangerSoft, text: "#C23B48" },
-                    ].map((stat) => (
-                        <View
-                            key={stat.label}
-                            className="flex-1 items-center py-3"
+                        <Text
                             style={[
-                                shadows.card,
-                                {
-                                    backgroundColor: stat.bg,
-                                    borderRadius: borderRadius.md,
-                                },
+                                typography.caption,
+                                { color: colors.textMain, fontWeight: "700" },
                             ]}
                         >
-                            <Text style={[typography.metricValue, { color: stat.text }]}>
-                                {stat.value}
-                            </Text>
-                            <Text style={[typography.micro, { color: stat.text, marginTop: 2 }]}>
-                                {stat.label}
-                            </Text>
-                        </View>
-                    ))}
+                            {activeDate.label}
+                        </Text>
+
+                        <TouchableOpacity
+                            onPress={() =>
+                                setDateIndex((i) =>
+                                    Math.min(DEV_ATTENDANCE_DATES.length - 1, i + 1),
+                                )
+                            }
+                            disabled={dateIndex === DEV_ATTENDANCE_DATES.length - 1}
+                            activeOpacity={0.75}
+                            accessibilityRole="button"
+                            accessibilityLabel="Next date"
+                            style={{
+                                width: 34,
+                                height: 34,
+                                borderRadius: borderRadius.sm,
+                                backgroundColor: colors.surfaceMuted,
+                                alignItems: "center",
+                                justifyContent: "center",
+                                opacity: dateIndex === DEV_ATTENDANCE_DATES.length - 1 ? 0.45 : 1,
+                            }}
+                        >
+                            <Ionicons
+                                name="chevron-forward"
+                                size={iconSizes.sm}
+                                color={colors.textMain}
+                            />
+                        </TouchableOpacity>
+                    </View>
+
+                    <TouchableOpacity
+                        onPress={() => setSelectorModalOpen(true)}
+                        activeOpacity={0.8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Branch and shift: ${selectedBranch}, ${shiftShortLabel}`}
+                        className="flex-row items-center gap-1.5 px-3"
+                        style={[
+                            shadows.card,
+                            {
+                                height: 48,
+                                borderRadius: borderRadius.md,
+                                backgroundColor: colors.primarySoft,
+                                borderWidth: 1,
+                                borderColor: "#DCD5FA",
+                            },
+                        ]}
+                    >
+                        <Ionicons
+                            name="business-outline"
+                            size={iconSizes.sm}
+                            color={colors.primary}
+                        />
+                        <Text
+                            style={[
+                                typography.caption,
+                                { color: colors.primaryDark, fontWeight: "700" },
+                            ]}
+                            numberOfLines={1}
+                        >
+                            {selectedBranch === "All Branches" ? "Branch" : selectedBranch}
+                        </Text>
+                        <Ionicons name="chevron-down" size={iconSizes.xs} color={colors.primary} />
+                    </TouchableOpacity>
                 </View>
 
+                {/* 2. Attendance Summary (Present, Half Day, Absent, Unmarked) */}
+                <View className="mt-3.5">
+                    <AttendanceSummaryStrip
+                        summary={summary}
+                        activeFilter={filterTab}
+                        onSelectFilter={(next) => {
+                            setQuickModeActive(next === "UNMARKED");
+                            setFilterTab(next);
+                        }}
+                    />
+                </View>
+
+                {/* 3. Quick Attendance Bulk Action Card */}
+                <View className="mt-3.5">
+                    <QuickBulkActionCard
+                        unmarkedCount={summary.unmarked}
+                        totalCount={summary.total}
+                        isLoading={bulkMarkMutation.isPending}
+                        quickModeActive={quickModeActive}
+                        onBulkMarkPress={() => bulkMarkMutation.mutate()}
+                    />
+                </View>
+
+                {/* 6. Search & Filter Pills */}
                 <View className="mt-4">
                     <SearchBar
-                        value={search}
-                        onChangeText={setSearch}
-                        placeholder="Filter by employee or branch..."
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        placeholder="Search employee name, code or branch..."
+                        onFilterPress={() => setSelectorModalOpen(true)}
                     />
                 </View>
 
@@ -114,15 +355,22 @@ export default function AttendanceListPreviewScreen() {
                     className="mt-3"
                     contentContainerStyle={{ gap: 8 }}
                 >
-                    {["All", "Present", "Half Day", "Absent"].map((tab) => {
-                        const active = tab === statusFilter;
+                    {FILTER_TABS.map((tab) => {
+                        const active = filterTab === tab.key;
+                        const count = getTabCount(tab.key);
                         return (
-                            <Pressable
-                                key={tab}
-                                onPress={() => setStatusFilter(tab)}
+                            <TouchableOpacity
+                                key={tab.key}
+                                onPress={() => {
+                                    setQuickModeActive(tab.key === "UNMARKED");
+                                    setFilterTab(tab.key);
+                                }}
+                                activeOpacity={0.8}
+                                accessibilityRole="tab"
+                                accessibilityState={{ selected: active }}
                                 style={{
-                                    paddingHorizontal: 14,
-                                    paddingVertical: 7,
+                                    paddingHorizontal: 13,
+                                    paddingVertical: 8,
                                     borderRadius: borderRadius.pill,
                                     backgroundColor: active ? colors.primaryDark : colors.surface,
                                     borderWidth: 1,
@@ -136,58 +384,253 @@ export default function AttendanceListPreviewScreen() {
                                             color: active
                                                 ? colors.textOnPrimary
                                                 : colors.textSecondary,
+                                            fontWeight: active ? "700" : "500",
                                         },
                                     ]}
                                 >
-                                    {tab}
+                                    {tab.label} ({count})
                                 </Text>
-                            </Pressable>
+                            </TouchableOpacity>
                         );
                     })}
                 </ScrollView>
 
-                <View className="mt-4 gap-3">
-                    {visibleItems.map((item) => (
-                        <AttendanceCard
-                            key={item.id}
-                            employeeName={item.employeeName}
-                            branchName={item.branchName}
-                            statusLabel={item.statusLabel}
-                            statusTone={item.statusTone}
-                            checkInTime={item.checkInTime}
-                            checkOutTime={item.checkOutTime}
-                            workedDuration={item.workedDuration}
-                            locationLabel={item.locationLabel}
-                            onPress={() => router.push("/profile")}
-                            onMapPress={() => setMapPreviewOpen(true)}
-                        />
-                    ))}
+                {/* 4 & 5. Compact One-Tap Employee List */}
+                <View className="mt-3.5 flex-row items-center justify-between">
+                    <Text style={[typography.sectionTitle, { color: colors.textMain }]}>
+                        {quickModeActive ? "Unmarked Roster" : "Employee Roster"}
+                    </Text>
+                    <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                        {shiftShortLabel} · Tap row for details
+                    </Text>
                 </View>
 
-                <View className="mt-5">
-                    <SecondaryButton
-                        label="Bulk Mark Remaining Staff"
-                        icon="layers-outline"
-                        onPress={() => router.replace("/")}
-                    />
+                <View className="mt-2.5 gap-2.5">
+                    {rosterQuery.isLoading ? (
+                        <LoadingState count={4} />
+                    ) : rosterQuery.isError ? (
+                        <ErrorState
+                            message="Unable to load attendance roster. Check connection and retry."
+                            onRetry={() => void rosterQuery.refetch()}
+                        />
+                    ) : filteredRecords.length === 0 ? (
+                        <EmptyState
+                            icon="checkmark-done-circle-outline"
+                            title={
+                                filterTab === "UNMARKED"
+                                    ? "All Caught Up!"
+                                    : "No Matching Employees"
+                            }
+                            message={
+                                filterTab === "UNMARKED"
+                                    ? "No unmarked employees left for the selected branch and shift."
+                                    : "Try clearing the search query or switching to All."
+                            }
+                            actionLabel="Show All Employees"
+                            onActionPress={() => {
+                                setSearchQuery("");
+                                setFilterTab("ALL");
+                                setQuickModeActive(false);
+                            }}
+                        />
+                    ) : (
+                        filteredRecords.map((emp) => (
+                            <QuickAttendanceRow
+                                key={emp.id}
+                                employee={emp}
+                                isMarking={inFlightEmployeeIds.includes(emp.id)}
+                                onPressRow={(row) => setSelectedEmployeeId(row.id)}
+                                onQuickMarkPresent={handleQuickMarkPresent}
+                            />
+                        ))
+                    )}
                 </View>
             </ScrollView>
 
+            {/* Floating Confirmation + Undo Toast */}
+            <AttendanceUndoBanner
+                banner={banner}
+                isUndoing={undoMutation.isPending}
+                onUndo={() => {
+                    if (banner?.undoPayload) {
+                        undoMutation.mutate(banner.undoPayload);
+                    }
+                }}
+                onDismiss={dismissBanner}
+            />
+
+            {/* 8. Bottom Navigation (Center button activates Quick Attendance Mode) */}
             <BottomNavigation
                 items={PREVIEW_NAV_ITEMS}
                 activeKey="attendance"
-                onSelect={navigateToPreviewTab}
+                onSelect={handleBottomNavSelect}
             />
 
-            <ConfirmationDialog
-                visible={mapPreviewOpen}
-                title="Open Location in Google Maps?"
-                message="In later stages, tapping Google Maps will launch coordinates (19.0760° N, 72.8777° E) directly in Google Maps or the in-app map viewer."
-                confirmLabel="Got It"
-                cancelLabel="Close"
-                onConfirm={() => setMapPreviewOpen(false)}
-                onCancel={() => setMapPreviewOpen(false)}
+            {/* 7. Detailed Employee Attendance Sheet */}
+            <AttendanceDetailSheet
+                employee={selectedEmployee}
+                isUpdating={markSingleMutation.isPending}
+                onClose={() => setSelectedEmployeeId(null)}
+                onUpdateStatus={handleUpdateFromDetail}
             />
+
+            {/* Location Map Shortcut Sheet */}
+            <AttendanceLocationMapSheet
+                visible={mapSheetOpen}
+                records={records}
+                onClose={() => setMapSheetOpen(false)}
+            />
+
+            {/* Branch & Shift Selector Modal */}
+            <Modal
+                visible={selectorModalOpen}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setSelectorModalOpen(false)}
+            >
+                <View className="flex-1 justify-end" style={{ backgroundColor: colors.overlay }}>
+                    <View
+                        style={[
+                            shadows.hero,
+                            {
+                                backgroundColor: colors.surface,
+                                borderTopLeftRadius: borderRadius.xxl,
+                                borderTopRightRadius: borderRadius.xxl,
+                                padding: 20,
+                                gap: 16,
+                            },
+                        ]}
+                    >
+                        <View className="flex-row items-center justify-between">
+                            <Text style={[typography.sectionTitle, { color: colors.textMain }]}>
+                                Select Branch & Shift
+                            </Text>
+                            <TouchableOpacity
+                                onPress={() => setSelectorModalOpen(false)}
+                                activeOpacity={0.75}
+                                style={{
+                                    width: 36,
+                                    height: 36,
+                                    borderRadius: 18,
+                                    backgroundColor: colors.surfaceMuted,
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                }}
+                            >
+                                <Ionicons
+                                    name="close"
+                                    size={iconSizes.md}
+                                    color={colors.textMain}
+                                />
+                            </TouchableOpacity>
+                        </View>
+
+                        <View className="gap-2">
+                            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                                Branch
+                            </Text>
+                            <View className="flex-row flex-wrap gap-2">
+                                {DEV_BRANCH_OPTIONS.map((branch) => {
+                                    const active = branch === selectedBranch;
+                                    return (
+                                        <TouchableOpacity
+                                            key={branch}
+                                            onPress={() => setSelectedBranch(branch)}
+                                            activeOpacity={0.8}
+                                            style={{
+                                                paddingHorizontal: 14,
+                                                paddingVertical: 9,
+                                                borderRadius: borderRadius.pill,
+                                                backgroundColor: active
+                                                    ? colors.primary
+                                                    : colors.surfaceMuted,
+                                            }}
+                                        >
+                                            <Text
+                                                style={[
+                                                    typography.caption,
+                                                    {
+                                                        color: active
+                                                            ? colors.textOnPrimary
+                                                            : colors.textMain,
+                                                    },
+                                                ]}
+                                            >
+                                                {branch}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        </View>
+
+                        <View className="gap-2">
+                            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                                Shift
+                            </Text>
+                            <View className="gap-2">
+                                {DEV_SHIFT_OPTIONS.map((shift) => {
+                                    const active = shift === selectedShift;
+                                    return (
+                                        <TouchableOpacity
+                                            key={shift}
+                                            onPress={() => setSelectedShift(shift)}
+                                            activeOpacity={0.8}
+                                            className="flex-row items-center justify-between px-4 py-3"
+                                            style={{
+                                                borderRadius: borderRadius.md,
+                                                backgroundColor: active
+                                                    ? colors.primarySoft
+                                                    : colors.surfaceMuted,
+                                                borderWidth: 1,
+                                                borderColor: active
+                                                    ? colors.primary
+                                                    : colors.borderSubtle,
+                                            }}
+                                        >
+                                            <Text
+                                                style={[
+                                                    typography.bodyMedium,
+                                                    {
+                                                        color: active
+                                                            ? colors.primaryDark
+                                                            : colors.textMain,
+                                                    },
+                                                ]}
+                                            >
+                                                {shift}
+                                            </Text>
+                                            {active ? (
+                                                <Ionicons
+                                                    name="checkmark-circle"
+                                                    size={iconSizes.md}
+                                                    color={colors.primary}
+                                                />
+                                            ) : null}
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        </View>
+
+                        <TouchableOpacity
+                            onPress={() => setSelectorModalOpen(false)}
+                            activeOpacity={0.85}
+                            style={{
+                                minHeight: 48,
+                                borderRadius: borderRadius.md,
+                                backgroundColor: colors.primary,
+                                alignItems: "center",
+                                justifyContent: "center",
+                            }}
+                        >
+                            <Text style={[typography.cardTitle, { color: colors.textOnPrimary }]}>
+                                Apply Filters
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }
