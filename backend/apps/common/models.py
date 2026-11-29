@@ -20,3 +20,16 @@ class TimeStampedModel(models.Model):
 
     class Meta:
         abstract = True
+
+
+class TenantModel(UUIDModel, TimeStampedModel):
+    """Abstract base model enforcing direct company ownership for tenant-isolated data."""
+
+    company = models.ForeignKey(
+        "companies.Company",
+        on_delete=models.RESTRICT,
+        related_name="%(app_label)s_%(class)s_records",
+    )
+
+    class Meta:
+        abstract = True

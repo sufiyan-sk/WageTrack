@@ -17,15 +17,21 @@ import {
     SummaryCard,
 } from "@/components";
 import { DEV_ADMIN, DEV_ATTENDANCE_LIST, DEV_BRANCHES } from "@/data/devSampleData";
+import { useAuth } from "@/features/auth/AuthContext";
 import { navigateToPreviewTab, PREVIEW_NAV_ITEMS } from "@/navigation/previewNav";
 import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
 
 type StateShowcase = "normal" | "loading" | "empty" | "error";
 
 export default function AdminDashboardPreviewScreen() {
+    const { user, signOut } = useAuth();
     const [selectedBranch, setSelectedBranch] = useState("All Branches");
     const [statePreview, setStatePreview] = useState<StateShowcase>("normal");
     const [bulkDialogVisible, setBulkDialogVisible] = useState(false);
+
+    const displayName = user?.first_name || DEV_ADMIN.name.split(" ")[0];
+    const displayFullName = user?.full_name || DEV_ADMIN.name;
+    const displayCompany = user?.company?.name || DEV_ADMIN.company;
 
     return (
         <SafeAreaView
@@ -42,9 +48,9 @@ export default function AdminDashboardPreviewScreen() {
                 showsVerticalScrollIndicator={false}
             >
                 <AppHeader
-                    title={`Hello, ${DEV_ADMIN.name.split(" ")[0]}`}
-                    subtitle={`${DEV_ADMIN.company} · UI Preview`}
-                    avatarName={DEV_ADMIN.name}
+                    title={`Hello, ${displayName}`}
+                    subtitle={displayCompany}
+                    avatarName={displayFullName}
                     avatarStatusColor={colors.success}
                     actions={[
                         {
@@ -53,10 +59,9 @@ export default function AdminDashboardPreviewScreen() {
                             onPress: () => router.push("/profile"),
                         },
                         {
-                            icon: "notifications-outline",
-                            accessibilityLabel: "Notifications",
-                            hasBadge: true,
-                            onPress: () => setBulkDialogVisible(true),
+                            icon: "log-out-outline",
+                            accessibilityLabel: "Sign out",
+                            onPress: () => void signOut(),
                         },
                     ]}
                 />

@@ -199,9 +199,8 @@ export function QuickBulkActionCard({
                         <Text
                             style={[typography.body, { color: colors.textSecondary, marginTop: 6 }]}
                         >
-                            Tapping &quot;Mark All Present&quot; marks only
-                            unmarked employees. Existing Present, Half Day, Absent, and Leave
-                            records stay untouched.
+                            Tapping &quot;Mark All Present&quot; marks only unmarked employees.
+                            Existing Present, Half Day, Absent, and Leave records stay untouched.
                         </Text>
 
                         <TouchableOpacity

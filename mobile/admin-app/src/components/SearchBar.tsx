@@ -24,6 +24,8 @@ export function SearchBar({
                     shadows.card,
                     {
                         height: 46,
+                        minWidth: 0,
+                        overflow: "hidden",
                         borderRadius: borderRadius.md,
                         backgroundColor: colors.surface,
                         borderWidth: 1,
@@ -42,6 +44,8 @@ export function SearchBar({
                         typography.body,
                         {
                             flex: 1,
+                            flexShrink: 1,
+                            minWidth: 0,
                             color: colors.textMain,
                             paddingVertical: 0,
                         },

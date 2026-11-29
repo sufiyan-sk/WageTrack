@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import type { ComponentProps } from "react";
-import { Text, TextInput, View, type KeyboardTypeOptions } from "react-native";
+import { useState, type ComponentProps } from "react";
+import { Text, TextInput, TouchableOpacity, View, type KeyboardTypeOptions } from "react-native";
 
 import { borderRadius, colors, iconSizes, typography } from "@/theme";
 
@@ -16,8 +16,12 @@ export interface FormInputProps {
     error?: string;
     helperText?: string;
     keyboardType?: KeyboardTypeOptions;
+    autoCapitalize?: "none" | "sentences" | "words" | "characters";
+    autoComplete?: "email" | "password" | "tel" | "name" | "off";
+    secureTextEntry?: boolean;
     multiline?: boolean;
     editable?: boolean;
+    variant?: "outlined" | "filled";
 }
 
 export function FormInput({
@@ -30,25 +34,47 @@ export function FormInput({
     error,
     helperText,
     keyboardType = "default",
+    autoCapitalize = "sentences",
+    autoComplete,
+    secureTextEntry = false,
     multiline = false,
     editable = true,
+    variant = "outlined",
 }: FormInputProps) {
+    const [hidden, setHidden] = useState(secureTextEntry);
     const hasError = Boolean(error);
 
+    const bgColor = !editable
+        ? colors.surfaceMuted
+        : variant === "filled"
+          ? colors.surfaceMuted
+          : colors.surface;
+
+    const borderColor = hasError
+        ? colors.danger
+        : variant === "filled"
+          ? colors.borderSubtle
+          : colors.borderDefault;
+
     return (
-        <View className="gap-1.5">
-            <Text style={[typography.caption, { color: colors.textMain, fontWeight: "600" }]}>
-                {label}
-            </Text>
+        <View className="gap-1.5" style={{ width: "100%", minWidth: 0 }}>
+            {label ? (
+                <Text style={[typography.caption, { color: colors.textMain, fontWeight: "600" }]}>
+                    {label}
+                </Text>
+            ) : null}
 
             <View
                 className="flex-row items-center px-3.5"
                 style={{
-                    minHeight: multiline ? 88 : 48,
+                    width: "100%",
+                    minWidth: 0,
+                    overflow: "hidden",
+                    minHeight: multiline ? 88 : 50,
                     borderRadius: borderRadius.md,
-                    backgroundColor: editable ? colors.surface : colors.surfaceMuted,
+                    backgroundColor: bgColor,
                     borderWidth: 1.5,
-                    borderColor: hasError ? colors.danger : colors.borderDefault,
+                    borderColor,
                     alignItems: multiline ? "flex-start" : "center",
                     paddingVertical: multiline ? 12 : 0,
                     gap: 10,
@@ -74,6 +100,9 @@ export function FormInput({
                     placeholder={placeholder}
                     placeholderTextColor={colors.textMuted}
                     keyboardType={keyboardType}
+                    autoCapitalize={autoCapitalize}
+                    {...(autoComplete ? { autoComplete } : {})}
+                    secureTextEntry={secureTextEntry ? hidden : false}
                     multiline={multiline}
                     editable={editable}
                     textAlignVertical={multiline ? "top" : "center"}
@@ -81,11 +110,29 @@ export function FormInput({
                         typography.body,
                         {
                             flex: 1,
+                            flexShrink: 1,
+                            minWidth: 0,
                             color: colors.textMain,
                             minHeight: multiline ? 64 : undefined,
                         },
                     ]}
                 />
+
+                {secureTextEntry ? (
+                    <TouchableOpacity
+                        onPress={() => setHidden((prev) => !prev)}
+                        activeOpacity={0.7}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={hidden ? "Show password" : "Hide password"}
+                    >
+                        <Ionicons
+                            name={hidden ? "eye-off-outline" : "eye-outline"}
+                            size={iconSizes.md}
+                            color={colors.textSecondary}
+                        />
+                    </TouchableOpacity>
+                ) : null}
             </View>
 
             {hasError ? (

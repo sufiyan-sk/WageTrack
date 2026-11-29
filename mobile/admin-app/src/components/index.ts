@@ -7,6 +7,7 @@ export {
 } from "./AttendanceLocationMapSheet";
 export { AttendanceSummaryStrip, type AttendanceSummaryStripProps } from "./AttendanceSummaryStrip";
 export { AttendanceUndoBanner, type AttendanceUndoBannerProps } from "./AttendanceUndoBanner";
+export { AuthWaveLayout, type AuthWaveLayoutProps } from "./AuthWaveLayout";
 export {
     BottomNavigation,
     type BottomNavItem,
@@ -20,6 +21,8 @@ export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { ErrorState, type ErrorStateProps } from "./ErrorState";
 export { FormInput, type FormInputProps } from "./FormInput";
 export { LoadingState, type LoadingStateProps } from "./LoadingState";
+export { OnboardingProgress, type OnboardingProgressProps } from "./OnboardingProgress";
+export { OtpCodeInput, type OtpCodeInputProps } from "./OtpCodeInput";
 export { PaymentCard, type PaymentCardProps } from "./PaymentCard";
 export { PrimaryButton, type PrimaryButtonProps } from "./PrimaryButton";
 export { QuickAttendanceRow, type QuickAttendanceRowProps } from "./QuickAttendanceRow";
