@@ -13,6 +13,10 @@ urlpatterns = [
     path("health/", HealthCheckView.as_view(), name="health-check"),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/onboarding/", include("apps.accounts.onboarding_urls")),
+    path("api/v1/companies/", include("apps.companies.urls")),
+    path("api/v1/branches/", include("apps.companies.branch_urls")),
+    path("api/v1/employees/", include("apps.employees.urls")),
+    path("api/v1/attendance/", include("apps.attendance.urls")),
     path("api/v1/admin/", include("apps.audit.urls")),
 ]
 

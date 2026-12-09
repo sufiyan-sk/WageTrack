@@ -6,7 +6,11 @@ export {
     type AttendanceLocationMapSheetProps,
 } from "./AttendanceLocationMapSheet";
 export { AttendanceSummaryStrip, type AttendanceSummaryStripProps } from "./AttendanceSummaryStrip";
-export { AttendanceUndoBanner, type AttendanceUndoBannerProps } from "./AttendanceUndoBanner";
+export {
+    AttendanceUndoBanner,
+    type AttendanceUndoBannerProps,
+    type FeedbackBannerState,
+} from "./AttendanceUndoBanner";
 export { AuthWaveLayout, type AuthWaveLayoutProps } from "./AuthWaveLayout";
 export {
     BottomNavigation,
@@ -16,7 +20,9 @@ export {
 export { ConfirmationDialog, type ConfirmationDialogProps } from "./ConfirmationDialog";
 export { DateSelector, type DatePeriod, type DateSelectorProps } from "./DateSelector";
 export { EmployeeAvatar, type EmployeeAvatarProps } from "./EmployeeAvatar";
+export { EmployeeForm, type EmployeeFormProps } from "./EmployeeForm";
 export { EmployeeListItem, type EmployeeListItemProps } from "./EmployeeListItem";
+export { EmployeeProfileView, type EmployeeProfileViewProps } from "./EmployeeProfileView";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { ErrorState, type ErrorStateProps } from "./ErrorState";
 export { FormInput, type FormInputProps } from "./FormInput";
@@ -27,7 +33,7 @@ export { PaymentCard, type PaymentCardProps } from "./PaymentCard";
 export { PrimaryButton, type PrimaryButtonProps } from "./PrimaryButton";
 export { QuickAttendanceRow, type QuickAttendanceRowProps } from "./QuickAttendanceRow";
 export { QuickBulkActionCard, type QuickBulkActionCardProps } from "./QuickBulkActionCard";
-export { SearchBar, type SearchBarProps } from "./SearchBar";
+export { SearchBar, type SearchBarProps, type SearchFilterChip } from "./SearchBar";
 export { SecondaryButton, type SecondaryButtonProps } from "./SecondaryButton";
 export { StatusBadge, type BadgeTone, type StatusBadgeProps } from "./StatusBadge";
 export { SummaryCard, type SummaryCardProps, type SummaryMetric } from "./SummaryCard";

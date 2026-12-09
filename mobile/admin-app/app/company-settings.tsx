@@ -1,0 +1,625 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
+import {
+    KeyboardAvoidingView,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    Switch,
+    Text,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import {
+    AppHeader,
+    ErrorState,
+    FormInput,
+    LoadingState,
+    PrimaryButton,
+    SecondaryButton,
+    StatusBadge,
+} from "@/components";
+import { useAuth } from "@/features/auth/AuthContext";
+import { companyApi } from "@/features/company/companyApi";
+import type { BranchItem } from "@/features/company/types";
+import { ApiClientError } from "@/lib/httpClient";
+import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
+
+export default function CompanySettingsScreen() {
+    const queryClient = useQueryClient();
+    const { refreshUser } = useAuth();
+
+    const companyQuery = useQuery({
+        queryKey: ["company", "current"],
+        queryFn: () => companyApi.getCurrentCompany(),
+    });
+
+    const branchesQuery = useQuery({
+        queryKey: ["branches", "all"],
+        queryFn: () => companyApi.listBranches({ page_size: 100 }),
+    });
+
+    // Company & policy form state
+    const [name, setName] = useState("");
+    const [timezone, setTimezone] = useState("Asia/Kolkata");
+    const [currencyCode, setCurrencyCode] = useState("INR");
+    const [workHours, setWorkHours] = useState("8.00");
+    const [workStart, setWorkStart] = useState("09:00:00");
+    const [workEnd, setWorkEnd] = useState("18:00:00");
+    const [lateGrace, setLateGrace] = useState("15");
+    const [overtimeEnabled, setOvertimeEnabled] = useState(true);
+    const [companyFeedback, setCompanyFeedback] = useState<{
+        tone: "success" | "error";
+        text: string;
+    } | null>(null);
+
+    // Branch modal/inline editor state
+    const [editingBranch, setEditingBranch] = useState<BranchItem | "new" | null>(null);
+    const [branchName, setBranchName] = useState("");
+    const [branchCode, setBranchCode] = useState("");
+    const [branchCity, setBranchCity] = useState("");
+    const [branchState, setBranchState] = useState("");
+    const [branchAddress, setBranchAddress] = useState("");
+    const [branchLat, setBranchLat] = useState("");
+    const [branchLng, setBranchLng] = useState("");
+    const [branchFeedback, setBranchFeedback] = useState<string | null>(null);
+
+    useEffect(() => {
+        const c = companyQuery.data;
+        if (!c) return;
+        setName(c.name);
+        setTimezone(c.timezone);
+        setCurrencyCode(c.currency_code);
+        setWorkHours(c.settings?.default_work_hours ?? "8.00");
+        setWorkStart(c.attendance_policy?.work_start_time ?? "09:00:00");
+        setWorkEnd(c.attendance_policy?.work_end_time ?? "18:00:00");
+        setLateGrace(String(c.attendance_policy?.late_grace_minutes ?? 15));
+        setOvertimeEnabled(c.attendance_policy?.overtime_enabled ?? true);
+    }, [companyQuery.data]);
+
+    const saveCompanyMutation = useMutation({
+        mutationFn: () =>
+            companyApi.updateCurrentCompany({
+                name: name.trim(),
+                timezone: timezone.trim(),
+                currency_code: currencyCode.trim().toUpperCase(),
+                settings: {
+                    default_work_hours: workHours.trim() || "8.00",
+                },
+                attendance_policy: {
+                    work_start_time: workStart.trim(),
+                    work_end_time: workEnd.trim(),
+                    late_grace_minutes: Math.max(0, Number(lateGrace) || 0),
+                    overtime_enabled: overtimeEnabled,
+                },
+            }),
+        onSuccess: async (updated) => {
+            queryClient.setQueryData(["company", "current"], updated);
+            await refreshUser();
+            setCompanyFeedback({
+                tone: "success",
+                text: "Company profile and attendance policies saved.",
+            });
+        },
+        onError: (err) => {
+            setCompanyFeedback({
+                tone: "error",
+                text:
+                    err instanceof ApiClientError
+                        ? err.message
+                        : "Failed to save company settings.",
+            });
+        },
+    });
+
+    const saveBranchMutation = useMutation({
+        mutationFn: async () => {
+            const payload = {
+                name: branchName.trim(),
+                ...(branchCode.trim() ? { code: branchCode.trim().toUpperCase() } : {}),
+                city: branchCity.trim(),
+                state: branchState.trim(),
+                address: branchAddress.trim(),
+                latitude: branchLat.trim() || null,
+                longitude: branchLng.trim() || null,
+            };
+            if (editingBranch === "new") {
+                return companyApi.createBranch(payload);
+            }
+            if (editingBranch && editingBranch !== null) {
+                return companyApi.updateBranch(editingBranch.id, payload);
+            }
+            throw new Error("No branch selected.");
+        },
+        onSuccess: async () => {
+            setEditingBranch(null);
+            setBranchFeedback(null);
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ["branches"] }),
+                queryClient.invalidateQueries({ queryKey: ["company"] }),
+            ]);
+        },
+        onError: (err) => {
+            setBranchFeedback(
+                err instanceof ApiClientError ? err.message : "Could not save branch.",
+            );
+        },
+    });
+
+    const toggleBranchMutation = useMutation({
+        mutationFn: (branch: BranchItem) =>
+            companyApi.updateBranch(branch.id, { is_active: !branch.is_active }),
+        onSuccess: async () => {
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ["branches"] }),
+                queryClient.invalidateQueries({ queryKey: ["company"] }),
+            ]);
+        },
+    });
+
+    const openBranchEditor = (branch: BranchItem | "new") => {
+        setBranchFeedback(null);
+        setEditingBranch(branch);
+        if (branch === "new") {
+            setBranchName("");
+            setBranchCode("");
+            setBranchCity("");
+            setBranchState("");
+            setBranchAddress("");
+            setBranchLat("");
+            setBranchLng("");
+        } else {
+            setBranchName(branch.name);
+            setBranchCode(branch.code);
+            setBranchCity(branch.city);
+            setBranchState(branch.state);
+            setBranchAddress(branch.address);
+            setBranchLat(branch.latitude ?? "");
+            setBranchLng(branch.longitude ?? "");
+        }
+    };
+
+    const branches = branchesQuery.data?.results ?? [];
+
+    return (
+        <SafeAreaView
+            className="flex-1"
+            style={{ backgroundColor: colors.background }}
+            edges={["top"]}
+        >
+            <KeyboardAvoidingView
+                className="flex-1"
+                behavior={
+                    Platform.OS === "ios"
+                        ? "padding"
+                        : Platform.OS === "android"
+                          ? "height"
+                          : undefined
+                }
+            >
+                <ScrollView
+                    className="flex-1"
+                    contentContainerStyle={{
+                        paddingHorizontal: spacing.screenHorizontal,
+                        paddingBottom: 40,
+                    }}
+                    showsVerticalScrollIndicator={false}
+                    refreshControl={
+                        <RefreshControl
+                            refreshing={companyQuery.isRefetching || branchesQuery.isRefetching}
+                            onRefresh={() => {
+                                void companyQuery.refetch();
+                                void branchesQuery.refetch();
+                            }}
+                            tintColor={colors.primary}
+                        />
+                    }
+                >
+                    <AppHeader
+                        title="Company & Branches"
+                        subtitle="Settings, policies & locations"
+                        showBack
+                        onBackPress={() => router.back()}
+                    />
+
+                    {companyQuery.isLoading ? (
+                        <LoadingState count={4} />
+                    ) : companyQuery.error ? (
+                        <ErrorState
+                            title="Could not load company"
+                            message={
+                                companyQuery.error instanceof ApiClientError
+                                    ? companyQuery.error.message
+                                    : "Check your connection and retry."
+                            }
+                            onRetry={() => void companyQuery.refetch()}
+                        />
+                    ) : (
+                        <>
+                            {/* Company Details & Policy Card */}
+                            <View
+                                className="gap-3.5 p-4"
+                                style={[
+                                    shadows.card,
+                                    {
+                                        backgroundColor: colors.surface,
+                                        borderRadius: borderRadius.xl,
+                                        borderWidth: 1,
+                                        borderColor: colors.borderSubtle,
+                                    },
+                                ]}
+                            >
+                                <Text
+                                    style={[typography.sectionTitle, { color: colors.primaryDark }]}
+                                >
+                                    Company & Regional Settings
+                                </Text>
+
+                                <FormInput
+                                    label="Company Name *"
+                                    value={name}
+                                    onChangeText={setName}
+                                />
+
+                                <View className="flex-row gap-3">
+                                    <View className="min-w-0 flex-1">
+                                        <FormInput
+                                            label="Currency Code *"
+                                            value={currencyCode}
+                                            onChangeText={setCurrencyCode}
+                                            autoCapitalize="characters"
+                                            placeholder="INR"
+                                        />
+                                    </View>
+                                    <View className="min-w-0 flex-1">
+                                        <FormInput
+                                            label="Timezone *"
+                                            value={timezone}
+                                            onChangeText={setTimezone}
+                                            autoCapitalize="none"
+                                            placeholder="Asia/Kolkata"
+                                        />
+                                    </View>
+                                </View>
+
+                                <View className="flex-row gap-3">
+                                    <View className="min-w-0 flex-1">
+                                        <FormInput
+                                            label="Work Start (HH:MM:SS)"
+                                            value={workStart}
+                                            onChangeText={setWorkStart}
+                                            autoCapitalize="none"
+                                        />
+                                    </View>
+                                    <View className="min-w-0 flex-1">
+                                        <FormInput
+                                            label="Work End (HH:MM:SS)"
+                                            value={workEnd}
+                                            onChangeText={setWorkEnd}
+                                            autoCapitalize="none"
+                                        />
+                                    </View>
+                                </View>
+
+                                <View className="flex-row gap-3">
+                                    <View className="min-w-0 flex-1">
+                                        <FormInput
+                                            label="Daily Work Hours"
+                                            value={workHours}
+                                            onChangeText={setWorkHours}
+                                            keyboardType="decimal-pad"
+                                        />
+                                    </View>
+                                    <View className="min-w-0 flex-1">
+                                        <FormInput
+                                            label="Late Grace (mins)"
+                                            value={lateGrace}
+                                            onChangeText={setLateGrace}
+                                            keyboardType="number-pad"
+                                        />
+                                    </View>
+                                </View>
+
+                                <View className="flex-row items-center justify-between pt-1">
+                                    <Text style={[typography.body, { color: colors.textMain }]}>
+                                        Enable Overtime Calculation
+                                    </Text>
+                                    <Switch
+                                        value={overtimeEnabled}
+                                        onValueChange={setOvertimeEnabled}
+                                        trackColor={{
+                                            false: colors.borderDefault,
+                                            true: colors.primaryLight,
+                                        }}
+                                        thumbColor={
+                                            overtimeEnabled ? colors.primary : colors.surface
+                                        }
+                                    />
+                                </View>
+
+                                {companyFeedback ? (
+                                    <View
+                                        className="p-3"
+                                        style={{
+                                            borderRadius: borderRadius.md,
+                                            backgroundColor:
+                                                companyFeedback.tone === "success"
+                                                    ? colors.successSoft
+                                                    : colors.dangerSoft,
+                                        }}
+                                    >
+                                        <Text
+                                            style={[
+                                                typography.caption,
+                                                {
+                                                    color:
+                                                        companyFeedback.tone === "success"
+                                                            ? "#1B8A56"
+                                                            : colors.danger,
+                                                },
+                                            ]}
+                                        >
+                                            {companyFeedback.text}
+                                        </Text>
+                                    </View>
+                                ) : null}
+
+                                <PrimaryButton
+                                    label="Save Company Settings"
+                                    icon="save-outline"
+                                    loading={saveCompanyMutation.isPending}
+                                    onPress={() => {
+                                        setCompanyFeedback(null);
+                                        saveCompanyMutation.mutate();
+                                    }}
+                                />
+                            </View>
+
+                            {/* Branch Management Section */}
+                            <View className="mt-5 flex-row items-center justify-between">
+                                <Text style={[typography.sectionTitle, { color: colors.textMain }]}>
+                                    Branches ({branches.length})
+                                </Text>
+                                <TouchableOpacity
+                                    onPress={() => openBranchEditor("new")}
+                                    activeOpacity={0.8}
+                                    className="flex-row items-center gap-1 px-3 py-1.5"
+                                    style={{
+                                        borderRadius: borderRadius.pill,
+                                        backgroundColor: colors.primarySoft,
+                                    }}
+                                >
+                                    <Ionicons
+                                        name="add-circle-outline"
+                                        size={iconSizes.sm}
+                                        color={colors.primary}
+                                    />
+                                    <Text
+                                        style={[
+                                            typography.caption,
+                                            { color: colors.primaryDark, fontWeight: "700" },
+                                        ]}
+                                    >
+                                        Add Branch
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+
+                            {editingBranch ? (
+                                <View
+                                    className="mt-3 gap-3 p-4"
+                                    style={[
+                                        shadows.card,
+                                        {
+                                            backgroundColor: colors.surface,
+                                            borderRadius: borderRadius.xl,
+                                            borderWidth: 1.5,
+                                            borderColor: colors.primary,
+                                        },
+                                    ]}
+                                >
+                                    <View className="flex-row items-center justify-between">
+                                        <Text
+                                            style={[
+                                                typography.cardTitle,
+                                                { color: colors.primaryDark },
+                                            ]}
+                                        >
+                                            {editingBranch === "new"
+                                                ? "New Branch"
+                                                : `Edit ${editingBranch.name}`}
+                                        </Text>
+                                        <TouchableOpacity onPress={() => setEditingBranch(null)}>
+                                            <Ionicons
+                                                name="close"
+                                                size={iconSizes.md}
+                                                color={colors.textSecondary}
+                                            />
+                                        </TouchableOpacity>
+                                    </View>
+
+                                    <FormInput
+                                        label="Branch Name *"
+                                        value={branchName}
+                                        onChangeText={setBranchName}
+                                        placeholder="e.g. Site Beta"
+                                    />
+                                    <View className="flex-row gap-3">
+                                        <View className="min-w-0 flex-1">
+                                            <FormInput
+                                                label="Code (Auto if blank)"
+                                                value={branchCode}
+                                                onChangeText={setBranchCode}
+                                                autoCapitalize="characters"
+                                                placeholder="BR-02"
+                                            />
+                                        </View>
+                                        <View className="min-w-0 flex-1">
+                                            <FormInput
+                                                label="City"
+                                                value={branchCity}
+                                                onChangeText={setBranchCity}
+                                                placeholder="Pune"
+                                            />
+                                        </View>
+                                    </View>
+                                    <FormInput
+                                        label="Address"
+                                        value={branchAddress}
+                                        onChangeText={setBranchAddress}
+                                        placeholder="Street / Sector"
+                                    />
+                                    <View className="flex-row gap-3">
+                                        <View className="min-w-0 flex-1">
+                                            <FormInput
+                                                label="Latitude"
+                                                value={branchLat}
+                                                onChangeText={setBranchLat}
+                                                keyboardType="decimal-pad"
+                                                placeholder="18.5204"
+                                            />
+                                        </View>
+                                        <View className="min-w-0 flex-1">
+                                            <FormInput
+                                                label="Longitude"
+                                                value={branchLng}
+                                                onChangeText={setBranchLng}
+                                                keyboardType="decimal-pad"
+                                                placeholder="73.8567"
+                                            />
+                                        </View>
+                                    </View>
+
+                                    {branchFeedback ? (
+                                        <Text
+                                            style={[typography.caption, { color: colors.danger }]}
+                                        >
+                                            {branchFeedback}
+                                        </Text>
+                                    ) : null}
+
+                                    <View className="flex-row gap-3">
+                                        <View className="flex-1">
+                                            <SecondaryButton
+                                                label="Cancel"
+                                                onPress={() => setEditingBranch(null)}
+                                            />
+                                        </View>
+                                        <View className="flex-1">
+                                            <PrimaryButton
+                                                label="Save Branch"
+                                                loading={saveBranchMutation.isPending}
+                                                onPress={() => saveBranchMutation.mutate()}
+                                            />
+                                        </View>
+                                    </View>
+                                </View>
+                            ) : null}
+
+                            <View className="mt-3 gap-3">
+                                {branches.map((branch) => (
+                                    <View
+                                        key={branch.id}
+                                        className="p-4"
+                                        style={[
+                                            shadows.card,
+                                            {
+                                                backgroundColor: colors.surface,
+                                                borderRadius: borderRadius.lg,
+                                                borderWidth: 1,
+                                                borderColor: colors.borderSubtle,
+                                            },
+                                        ]}
+                                    >
+                                        <View className="flex-row items-center justify-between gap-2">
+                                            <View className="flex-1">
+                                                <Text
+                                                    style={[
+                                                        typography.cardTitle,
+                                                        { color: colors.textMain },
+                                                    ]}
+                                                >
+                                                    {branch.name} · {branch.code}
+                                                </Text>
+                                                <Text
+                                                    style={[
+                                                        typography.caption,
+                                                        {
+                                                            color: colors.textSecondary,
+                                                            marginTop: 2,
+                                                        },
+                                                    ]}
+                                                >
+                                                    {[branch.city, branch.state]
+                                                        .filter(Boolean)
+                                                        .join(", ") ||
+                                                        branch.address ||
+                                                        "No address"}{" "}
+                                                    · {branch.employees_count} staff
+                                                </Text>
+                                            </View>
+                                            <StatusBadge
+                                                label={branch.is_active ? "Active" : "Inactive"}
+                                                tone={branch.is_active ? "success" : "warning"}
+                                            />
+                                        </View>
+
+                                        <View className="mt-3 flex-row items-center gap-2.5">
+                                            <TouchableOpacity
+                                                onPress={() => openBranchEditor(branch)}
+                                                style={{
+                                                    paddingHorizontal: 12,
+                                                    paddingVertical: 6,
+                                                    borderRadius: borderRadius.md,
+                                                    backgroundColor: colors.primarySoft,
+                                                }}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        typography.micro,
+                                                        { color: colors.primaryDark },
+                                                    ]}
+                                                >
+                                                    Edit
+                                                </Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                disabled={toggleBranchMutation.isPending}
+                                                onPress={() => toggleBranchMutation.mutate(branch)}
+                                                style={{
+                                                    paddingHorizontal: 12,
+                                                    paddingVertical: 6,
+                                                    borderRadius: borderRadius.md,
+                                                    backgroundColor: branch.is_active
+                                                        ? colors.warningSoft
+                                                        : colors.successSoft,
+                                                }}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        typography.micro,
+                                                        {
+                                                            color: branch.is_active
+                                                                ? colors.warning
+                                                                : "#1B8A56",
+                                                        },
+                                                    ]}
+                                                >
+                                                    {branch.is_active ? "Deactivate" : "Activate"}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    </View>
+                                ))}
+                            </View>
+                        </>
+                    )}
+                </ScrollView>
+            </KeyboardAvoidingView>
+        </SafeAreaView>
+    );
+}

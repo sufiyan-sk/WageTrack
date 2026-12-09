@@ -131,7 +131,7 @@ export default function SignupScreen() {
                 title="Account Already Exists"
                 message={`${alreadyRegisteredEmail ?? "This email"} is already registered. Please log in with your password.`}
                 confirmLabel="Go to Login"
-                cancelLabel="Use Another Email"
+                cancelLabel="Anothers Email"
                 onConfirm={() => {
                     const email = alreadyRegisteredEmail ?? "";
                     setAlreadyRegisteredEmail(null);

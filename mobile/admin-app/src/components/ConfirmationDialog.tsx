@@ -12,6 +12,7 @@ export interface ConfirmationDialogProps {
     confirmLabel?: string;
     cancelLabel?: string;
     tone?: "primary" | "danger";
+    loading?: boolean;
     onConfirm: () => void;
     onCancel: () => void;
 }
@@ -23,6 +24,7 @@ export function ConfirmationDialog({
     confirmLabel = "Confirm",
     cancelLabel = "Cancel",
     tone = "primary",
+    loading = false,
     onConfirm,
     onCancel,
 }: ConfirmationDialogProps) {
@@ -90,6 +92,7 @@ export function ConfirmationDialog({
                             <PrimaryButton
                                 label={confirmLabel}
                                 onPress={onConfirm}
+                                loading={loading}
                                 variant={isDanger ? "danger" : "gradient"}
                                 size="md"
                             />

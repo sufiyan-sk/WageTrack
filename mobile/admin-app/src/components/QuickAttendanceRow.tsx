@@ -1,26 +1,29 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 
-import { EmployeeAvatar } from "./EmployeeAvatar";
-import { StatusBadge, type BadgeTone } from "./StatusBadge";
-import type { AttendanceStatus, QuickAttendanceEmployee } from "@/features/attendance/types";
+import { formatWorkedMinutes } from "@/features/attendance/attendanceApi";
+import { ATTENDANCE_STATUS_META, type AttendanceRosterItem } from "@/features/attendance/types";
 import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
 
+import { EmployeeAvatar } from "./EmployeeAvatar";
+import { StatusBadge, type BadgeTone } from "./StatusBadge";
+
 export interface QuickAttendanceRowProps {
-    employee: QuickAttendanceEmployee;
+    employee: AttendanceRosterItem;
     isMarking: boolean;
-    onPressRow: (employee: QuickAttendanceEmployee) => void;
-    onQuickMarkPresent: (employee: QuickAttendanceEmployee) => void;
+    onPressRow: (employee: AttendanceRosterItem) => void;
+    onQuickMarkPresent: (employee: AttendanceRosterItem) => void;
 }
 
-const STATUS_META: Record<AttendanceStatus, { label: string; tone: BadgeTone; dotColor: string }> =
-    {
-        PRESENT: { label: "Present", tone: "success", dotColor: colors.success },
-        HALF_DAY: { label: "Half Day", tone: "warning", dotColor: colors.warning },
-        ABSENT: { label: "Absent", tone: "danger", dotColor: colors.danger },
-        LEAVE: { label: "Leave", tone: "info", dotColor: colors.info },
-        UNMARKED: { label: "Unmarked", tone: "primary", dotColor: colors.primaryLight },
-    };
+const STATUS_TONE: Record<AttendanceRosterItem["status"], BadgeTone> = {
+    PRESENT: "success",
+    HALF_DAY: "warning",
+    ABSENT: "danger",
+    LEAVE: "info",
+    HOLIDAY: "primary",
+    WEEKLY_OFF: "neutral",
+    NOT_MARKED: "primary",
+};
 
 export function QuickAttendanceRow({
     employee,
@@ -28,42 +31,44 @@ export function QuickAttendanceRow({
     onPressRow,
     onQuickMarkPresent,
 }: QuickAttendanceRowProps) {
-    const meta = STATUS_META[employee.status];
-    const isUnmarked = employee.status === "UNMARKED";
+    const meta = ATTENDANCE_STATUS_META[employee.status];
+    const isNotMarked = employee.status === "NOT_MARKED";
 
     return (
         <TouchableOpacity
             onPress={() => onPressRow(employee)}
             activeOpacity={0.86}
             accessibilityRole="button"
-            accessibilityLabel={`${employee.employeeName}, ${employee.branchName}, status ${meta.label}`}
+            accessibilityLabel={`${employee.employee_name}, ${employee.branch_name}, status ${meta.label}`}
             style={[
                 shadows.card,
                 {
                     backgroundColor: colors.surface,
                     borderRadius: borderRadius.lg,
                     borderWidth: 1,
-                    borderColor: isUnmarked ? "#DCD5FA" : colors.borderSubtle,
+                    borderColor: isNotMarked ? "#DCD5FA" : colors.borderSubtle,
                     paddingHorizontal: 12,
                     paddingVertical: 11,
                 },
             ]}
         >
             <View className="flex-row items-center justify-between gap-2.5">
-                <View className="flex-1 flex-row items-center gap-3">
+                <View className="min-w-0 flex-1 flex-row items-center gap-3">
                     <EmployeeAvatar
-                        name={employee.employeeName}
+                        name={employee.employee_name}
                         size="md"
                         statusColor={meta.dotColor}
-                        {...(employee.avatarUri ? { imageUri: employee.avatarUri } : {})}
+                        {...(employee.profile_photo_url
+                            ? { imageUri: employee.profile_photo_url }
+                            : {})}
                     />
 
-                    <View className="flex-1">
+                    <View className="min-w-0 flex-1">
                         <Text
                             style={[typography.cardTitle, { color: colors.textMain }]}
                             numberOfLines={1}
                         >
-                            {employee.employeeName}
+                            {employee.employee_name}
                         </Text>
                         <Text
                             style={[
@@ -72,38 +77,40 @@ export function QuickAttendanceRow({
                             ]}
                             numberOfLines={1}
                         >
-                            {employee.branchName}
-                            {employee.checkInTime ? ` · In ${employee.checkInTime}` : ""}
+                            {employee.employee_code} · {employee.branch_name}
+                            {employee.check_in_display ? ` · In ${employee.check_in_display}` : ""}
                         </Text>
-                        <View className="mt-1.5 flex-row items-center gap-2">
-                            <StatusBadge label={meta.label} tone={meta.tone} size="sm" />
-                            {employee.location ? (
-                                <View className="flex-row items-center gap-0.5">
-                                    <Ionicons
-                                        name="location-outline"
-                                        size={iconSizes.xs}
-                                        color={colors.primary}
-                                    />
-                                    <Text style={[typography.micro, { color: colors.primary }]}>
-                                        GPS
-                                    </Text>
-                                </View>
+                        <View className="mt-1.5 flex-row flex-wrap items-center gap-2">
+                            <StatusBadge
+                                label={meta.label}
+                                tone={STATUS_TONE[employee.status]}
+                                size="sm"
+                            />
+                            {employee.worked_minutes > 0 ? (
+                                <Text style={[typography.micro, { color: colors.textSecondary }]}>
+                                    {formatWorkedMinutes(employee.worked_minutes)}
+                                </Text>
+                            ) : null}
+                            {employee.is_overnight ? (
+                                <Text style={[typography.micro, { color: colors.primary }]}>
+                                    Overnight
+                                </Text>
                             ) : null}
                         </View>
                     </View>
                 </View>
 
-                {isUnmarked ? (
+                {isNotMarked ? (
                     <TouchableOpacity
                         onPress={() => onQuickMarkPresent(employee)}
                         disabled={isMarking}
                         activeOpacity={0.82}
                         accessibilityRole="button"
-                        accessibilityLabel={`Mark ${employee.employeeName} Present`}
+                        accessibilityLabel={`Mark ${employee.employee_name} Present`}
                         accessibilityState={{ busy: isMarking, disabled: isMarking }}
                         style={{
-                            minWidth: 96,
-                            minHeight: 42,
+                            minWidth: 94,
+                            minHeight: 40,
                             borderRadius: borderRadius.md,
                             backgroundColor: colors.success,
                             flexDirection: "row",

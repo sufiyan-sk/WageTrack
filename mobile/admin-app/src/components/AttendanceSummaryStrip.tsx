@@ -33,7 +33,7 @@ export function AttendanceSummaryStrip({
         {
             key: "HALF_DAY",
             label: "Half Day",
-            value: summary.halfDay,
+            value: summary.half_day,
             bg: colors.warningSoft,
             text: "#A87414",
             border: colors.warning,
@@ -47,9 +47,9 @@ export function AttendanceSummaryStrip({
             border: colors.danger,
         },
         {
-            key: "UNMARKED",
-            label: "Unmarked",
-            value: summary.unmarked,
+            key: "NOT_MARKED",
+            label: "Not Marked",
+            value: summary.not_marked,
             bg: colors.primarySoft,
             text: colors.primaryDark,
             border: colors.primary,

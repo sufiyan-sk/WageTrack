@@ -89,6 +89,7 @@ class Branch(UUIDModel, TimeStampedModel):
     postal_code = models.CharField(max_length=20, blank=True, default="")
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    geofence_radius_meters = models.PositiveIntegerField(null=True, blank=True, default=200)
     is_primary = models.BooleanField(default=False)
     status = models.CharField(
         max_length=20,
@@ -158,6 +159,7 @@ class AttendancePolicy(UUIDModel, TimeStampedModel):
     late_grace_minutes = models.PositiveSmallIntegerField(default=15)
     half_day_threshold_minutes = models.PositiveSmallIntegerField(default=240)
     overtime_enabled = models.BooleanField(default=True)
+    allow_multiple_checkins = models.BooleanField(default=True)
 
     class Meta:
         db_table = "companies_attendancepolicy"

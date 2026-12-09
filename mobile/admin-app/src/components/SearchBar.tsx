@@ -1,13 +1,21 @@
 import { Ionicons } from "@expo/vector-icons";
-import { TextInput, TouchableOpacity, View } from "react-native";
+import { ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 
 import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
+
+export interface SearchFilterChip {
+    key: string;
+    label: string;
+    onRemove?: () => void;
+}
 
 export interface SearchBarProps {
     value: string;
     onChangeText: (text: string) => void;
     placeholder?: string;
     onFilterPress?: () => void;
+    filterActive?: boolean;
+    filterChips?: SearchFilterChip[];
 }
 
 export function SearchBar({
@@ -15,11 +23,13 @@ export function SearchBar({
     onChangeText,
     placeholder = "Search employees, branches...",
     onFilterPress,
+    filterActive = false,
+    filterChips = [],
 }: SearchBarProps) {
     return (
         <View className="flex-row items-center gap-2">
             <View
-                className="flex-1 flex-row items-center px-3.5"
+                className="flex-1 flex-row items-center px-3"
                 style={[
                     shadows.card,
                     {
@@ -30,11 +40,80 @@ export function SearchBar({
                         backgroundColor: colors.surface,
                         borderWidth: 1,
                         borderColor: colors.borderSubtle,
-                        gap: 10,
+                        gap: 8,
                     },
                 ]}
             >
                 <Ionicons name="search-outline" size={iconSizes.md} color={colors.textSecondary} />
+
+                {filterChips.length > 0 ? (
+                    <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled"
+                        style={{ flexGrow: 0, maxWidth: "58%" }}
+                        contentContainerStyle={{ alignItems: "center", gap: 6 }}
+                    >
+                        {filterChips.map((chip) => (
+                            <View
+                                key={chip.key}
+                                className="flex-row items-center"
+                                style={{
+                                    height: 28,
+                                    borderRadius: borderRadius.sm,
+                                    backgroundColor: colors.primarySoft,
+                                    borderWidth: 1,
+                                    borderColor: "#DCD5FA",
+                                    paddingLeft: 4,
+                                    paddingRight: chip.onRemove ? 6 : 8,
+                                    gap: 5,
+                                }}
+                            >
+                                <View
+                                    style={{
+                                        width: 20,
+                                        height: 20,
+                                        borderRadius: 6,
+                                        backgroundColor: colors.primary,
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                    }}
+                                >
+                                    <Ionicons name="funnel" size={11} color="#FFFFFF" />
+                                </View>
+                                <Text
+                                    style={[
+                                        typography.micro,
+                                        {
+                                            color: colors.primaryDark,
+                                            fontSize: 12,
+                                            textTransform: "none",
+                                        },
+                                    ]}
+                                    numberOfLines={1}
+                                >
+                                    {chip.label}
+                                </Text>
+                                {chip.onRemove ? (
+                                    <TouchableOpacity
+                                        onPress={chip.onRemove}
+                                        activeOpacity={0.7}
+                                        hitSlop={6}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Remove ${chip.label} filter`}
+                                    >
+                                        <Ionicons
+                                            name="close"
+                                            size={13}
+                                            color={colors.textSecondary}
+                                        />
+                                    </TouchableOpacity>
+                                ) : null}
+                            </View>
+                        ))}
+                    </ScrollView>
+                ) : null}
+
                 <TextInput
                     value={value}
                     onChangeText={onChangeText}
@@ -45,7 +124,7 @@ export function SearchBar({
                         {
                             flex: 1,
                             flexShrink: 1,
-                            minWidth: 0,
+                            minWidth: 64,
                             color: colors.textMain,
                             paddingVertical: 0,
                         },
@@ -74,22 +153,26 @@ export function SearchBar({
                     onPress={onFilterPress}
                     activeOpacity={0.78}
                     accessibilityRole="button"
-                    accessibilityLabel="Open filters"
+                    accessibilityLabel={filterActive ? "Hide filters" : "Show filters"}
                     style={[
                         shadows.card,
                         {
                             width: 46,
                             height: 46,
                             borderRadius: borderRadius.md,
-                            backgroundColor: colors.primarySoft,
+                            backgroundColor: filterActive ? colors.primary : colors.primarySoft,
                             borderWidth: 1,
-                            borderColor: "#DCD5FA",
+                            borderColor: filterActive ? colors.primary : "#DCD5FA",
                             alignItems: "center",
                             justifyContent: "center",
                         },
                     ]}
                 >
-                    <Ionicons name="options-outline" size={iconSizes.md} color={colors.primary} />
+                    <Ionicons
+                        name="options-outline"
+                        size={iconSizes.md}
+                        color={filterActive ? colors.textOnPrimary : colors.primary}
+                    />
                 </TouchableOpacity>
             ) : null}
         </View>

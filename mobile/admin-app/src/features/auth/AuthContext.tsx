@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
+import { queryClient } from "@/lib/queryClient";
+
 import { authApi } from "./authApi";
 import { tokenStorage } from "./tokenStorage";
 import type {
@@ -26,6 +28,7 @@ interface AuthContextValue {
     refreshOnboardingStatus: () => Promise<OnboardingStatusResponse | null>;
     completeOnboardingSession: (response: LoginResponse) => Promise<void>;
     finishSuccessTransition: () => void;
+    refreshUser: () => Promise<void>;
     signOut: () => Promise<void>;
 }
 
@@ -159,6 +162,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setJustCompletedOnboarding(false);
     }, []);
 
+    const refreshUser = useCallback(async () => {
+        const me = await authApi.getMe();
+        setUser(me);
+    }, []);
+
     const signOut = useCallback(async () => {
         try {
             const tokens = await tokenStorage.getTokens();
@@ -169,6 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             // Proceed to clear local tokens even if server refresh already expired
         } finally {
             await tokenStorage.clearAll();
+            queryClient.clear();
             setUser(null);
             setMemberships([]);
             setActiveCompanyId(null);
@@ -195,6 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 refreshOnboardingStatus,
                 completeOnboardingSession,
                 finishSuccessTransition,
+                refreshUser,
                 signOut,
             }}
         >

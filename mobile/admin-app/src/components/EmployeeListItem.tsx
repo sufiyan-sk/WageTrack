@@ -13,6 +13,7 @@ export interface EmployeeListItemProps {
     outstandingLabel?: string;
     statusLabel: string;
     statusTone?: BadgeTone;
+    avatarUri?: string;
     avatarStatusColor?: string;
     onPress?: () => void;
 }
@@ -25,6 +26,7 @@ export function EmployeeListItem({
     outstandingLabel,
     statusLabel,
     statusTone = "success",
+    avatarUri,
     avatarStatusColor,
     onPress,
 }: EmployeeListItemProps) {
@@ -49,6 +51,7 @@ export function EmployeeListItem({
                 <EmployeeAvatar
                     name={name}
                     size="md"
+                    {...(avatarUri ? { imageUri: avatarUri } : {})}
                     {...(avatarStatusColor ? { statusColor: avatarStatusColor } : {})}
                 />
 

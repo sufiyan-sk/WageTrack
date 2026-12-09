@@ -1,23 +1,23 @@
 import { Ionicons } from "@expo/vector-icons";
-import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import type { UndoBannerState } from "@/features/attendance/useQuickAttendance";
 import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
 
+export interface FeedbackBannerState {
+    message: string;
+    detail: string;
+    tone: "success" | "error";
+}
+
 export interface AttendanceUndoBannerProps {
-    banner: UndoBannerState | null;
-    isUndoing: boolean;
-    onUndo: () => void;
+    banner: FeedbackBannerState | null;
+    isUndoing?: boolean;
+    onUndo?: () => void;
     onDismiss: () => void;
 }
 
-export function AttendanceUndoBanner({
-    banner,
-    isUndoing,
-    onUndo,
-    onDismiss,
-}: AttendanceUndoBannerProps) {
+export function AttendanceUndoBanner({ banner, onDismiss }: AttendanceUndoBannerProps) {
     const insets = useSafeAreaInsets();
 
     if (!banner) return null;
@@ -71,44 +71,11 @@ export function AttendanceUndoBanner({
                     </Text>
                 </View>
 
-                {banner.undoPayload ? (
-                    <TouchableOpacity
-                        onPress={onUndo}
-                        disabled={isUndoing}
-                        activeOpacity={0.8}
-                        accessibilityRole="button"
-                        accessibilityLabel="Undo last attendance action"
-                        style={{
-                            minHeight: 34,
-                            minWidth: 64,
-                            borderRadius: borderRadius.sm,
-                            backgroundColor: "rgba(255, 255, 255, 0.18)",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            paddingHorizontal: 10,
-                        }}
-                    >
-                        {isUndoing ? (
-                            <ActivityIndicator size="small" color={colors.textOnPrimary} />
-                        ) : (
-                            <Text
-                                style={[
-                                    typography.caption,
-                                    { color: colors.textOnPrimary, fontWeight: "700" },
-                                ]}
-                            >
-                                Undo
-                            </Text>
-                        )}
-                    </TouchableOpacity>
-                ) : null}
-
                 <TouchableOpacity
                     onPress={onDismiss}
                     activeOpacity={0.75}
                     accessibilityRole="button"
                     accessibilityLabel="Dismiss notification"
-                    hitSlop={8}
                 >
                     <Ionicons name="close" size={iconSizes.sm} color={colors.textOnPrimaryMuted} />
                 </TouchableOpacity>
