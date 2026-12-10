@@ -24,7 +24,10 @@ import type {
 import { ApiClientError } from "@/lib/httpClient";
 import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
 
+import { BranchSelector } from "./BranchSelector";
+import { DatePickerField } from "./DatePickerField";
 import { FormInput } from "./FormInput";
+import { usePortal } from "./PortalHost";
 import { PrimaryButton } from "./PrimaryButton";
 
 const PHONE_REGEX = /^\+?[1-9]\d{7,14}$/;
@@ -91,6 +94,7 @@ export function EmployeeForm({
     submitLabel,
     onSubmit,
 }: EmployeeFormProps) {
+    const portal = usePortal();
     const activeBranches = branches.filter((b) => b.is_active);
     const defaultPrimary =
         initialValues?.primary_branch.id ?? activeBranches[0]?.id ?? branches[0]?.id ?? "";
@@ -244,6 +248,7 @@ export function EmployeeForm({
                     paddingBottom: 40,
                 }}
                 keyboardShouldPersistTaps="handled"
+                onScrollBeginDrag={() => portal?.dismissAll()}
                 showsVerticalScrollIndicator={false}
             >
                 {/* Profile Photo Picker */}
@@ -368,12 +373,12 @@ export function EmployeeForm({
                                 control={control}
                                 name="joining_date"
                                 render={({ field: { onChange, value } }) => (
-                                    <FormInput
+                                    <DatePickerField
                                         label="Joining Date *"
                                         value={value}
-                                        onChangeText={onChange}
-                                        autoCapitalize="none"
-                                        placeholder="YYYY-MM-DD"
+                                        onChange={onChange}
+                                        compact
+                                        modalTitle="Select Joining Date"
                                         {...(errors.joining_date?.message
                                             ? { error: errors.joining_date.message }
                                             : {})}
@@ -476,47 +481,12 @@ export function EmployeeForm({
                     <Text style={[typography.sectionTitle, { color: colors.primaryDark }]}>
                         Branch Assignment
                     </Text>
-                    <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                        Select primary branch *
-                    </Text>
-                    <View className="flex-row flex-wrap gap-2">
-                        {activeBranches.map((branch) => {
-                            const selected = branch.id === primaryBranchId;
-                            return (
-                                <TouchableOpacity
-                                    key={branch.id}
-                                    onPress={() => selectPrimaryBranch(branch.id)}
-                                    activeOpacity={0.8}
-                                    style={{
-                                        paddingHorizontal: 14,
-                                        paddingVertical: 8,
-                                        borderRadius: borderRadius.pill,
-                                        backgroundColor: selected
-                                            ? colors.primary
-                                            : colors.surfaceMuted,
-                                        borderWidth: 1,
-                                        borderColor: selected
-                                            ? colors.primary
-                                            : colors.borderSubtle,
-                                    }}
-                                >
-                                    <Text
-                                        style={[
-                                            typography.caption,
-                                            {
-                                                color: selected
-                                                    ? colors.textOnPrimary
-                                                    : colors.textMain,
-                                                fontWeight: selected ? "700" : "500",
-                                            },
-                                        ]}
-                                    >
-                                        {branch.name}
-                                    </Text>
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </View>
+                    <BranchSelector
+                        label="Primary Branch *"
+                        branches={activeBranches}
+                        selectedBranchId={primaryBranchId}
+                        onSelect={selectPrimaryBranch}
+                    />
 
                     {activeBranches.length > 1 ? (
                         <>

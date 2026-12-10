@@ -8,6 +8,7 @@ import { ActivityIndicator, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
+import { PortalProvider } from "@/components/PortalHost";
 import { queryClient } from "@/lib/queryClient";
 import { colors, typography } from "@/theme";
 
@@ -93,8 +94,10 @@ export default function RootLayout() {
         <SafeAreaProvider>
             <QueryClientProvider client={queryClient}>
                 <AuthProvider>
-                    <StatusBar style="dark" />
-                    <AuthGateNavigator />
+                    <PortalProvider>
+                        <StatusBar style="dark" />
+                        <AuthGateNavigator />
+                    </PortalProvider>
                 </AuthProvider>
             </QueryClientProvider>
         </SafeAreaProvider>

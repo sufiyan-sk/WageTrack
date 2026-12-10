@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
     AppHeader,
+    DatePickerField,
     EmptyState,
     ErrorState,
     FormInput,
@@ -156,12 +157,11 @@ export default function BulkAttendanceScreen() {
                         },
                     ]}
                 >
-                    <FormInput
+                    <DatePickerField
                         label="Attendance Date *"
                         value={attendanceDate}
-                        onChangeText={setAttendanceDate}
-                        autoCapitalize="none"
-                        placeholder="YYYY-MM-DD"
+                        onChange={setAttendanceDate}
+                        modalTitle="Select Bulk Attendance Date"
                     />
 
                     <Text style={[typography.caption, { color: colors.textSecondary }]}>

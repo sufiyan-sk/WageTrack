@@ -12,7 +12,15 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { AppHeader, ErrorState, FormInput, LoadingState, PrimaryButton } from "@/components";
+import {
+    AppHeader,
+    BranchSelector,
+    ErrorState,
+    FormInput,
+    LoadingState,
+    PrimaryButton,
+    usePortal,
+} from "@/components";
 import { attendanceApi } from "@/features/attendance/attendanceApi";
 import { ATTENDANCE_STATUS_META, type AttendanceStatus } from "@/features/attendance/types";
 import { companyApi } from "@/features/company/companyApi";
@@ -36,6 +44,7 @@ function extractHhMm(isoLocal: string | null): string {
 }
 
 export default function AttendanceCorrectionScreen() {
+    const portal = usePortal();
     const params = useLocalSearchParams<{ id?: string }>();
     const attendanceId = typeof params.id === "string" ? params.id : "";
     const queryClient = useQueryClient();
@@ -160,6 +169,7 @@ export default function AttendanceCorrectionScreen() {
                         paddingBottom: 40,
                     }}
                     keyboardShouldPersistTaps="handled"
+                    onScrollBeginDrag={() => portal?.dismissAll()}
                     showsVerticalScrollIndicator={false}
                 >
                     <AppHeader
@@ -238,42 +248,13 @@ export default function AttendanceCorrectionScreen() {
                                     })}
                                 </View>
 
-                                <View className="flex-row flex-wrap gap-2">
-                                    {branches.map((b) => {
-                                        const active = b.id === branchId;
-                                        return (
-                                            <TouchableOpacity
-                                                key={b.id}
-                                                onPress={() => setBranchId(b.id)}
-                                                style={{
-                                                    paddingHorizontal: 12,
-                                                    paddingVertical: 7,
-                                                    borderRadius: borderRadius.pill,
-                                                    backgroundColor: active
-                                                        ? colors.primarySoft
-                                                        : colors.surfaceMuted,
-                                                    borderWidth: 1,
-                                                    borderColor: active
-                                                        ? colors.primary
-                                                        : colors.borderSubtle,
-                                                }}
-                                            >
-                                                <Text
-                                                    style={[
-                                                        typography.caption,
-                                                        {
-                                                            color: active
-                                                                ? colors.primaryDark
-                                                                : colors.textSecondary,
-                                                        },
-                                                    ]}
-                                                >
-                                                    {b.name}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        );
-                                    })}
-                                </View>
+                                <BranchSelector
+                                    label="Branch"
+                                    branches={branches}
+                                    selectedBranchId={branchId}
+                                    onSelect={setBranchId}
+                                    loading={branchesQuery.isLoading}
+                                />
                             </View>
 
                             {showTimeInputs ? (

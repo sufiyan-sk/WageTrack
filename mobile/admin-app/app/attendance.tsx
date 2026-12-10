@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -10,12 +10,15 @@ import {
     AttendanceSummaryStrip,
     AttendanceUndoBanner,
     BottomNavigation,
+    BranchSelector,
+    DatePickerModal,
     EmptyState,
     ErrorState,
     LoadingState,
     QuickAttendanceRow,
     QuickBulkActionCard,
     SearchBar,
+    usePortal,
     type FeedbackBannerState,
 } from "@/components";
 import { attendanceApi } from "@/features/attendance/attendanceApi";
@@ -66,6 +69,7 @@ function formatDateLabel(isoDate: string): string {
 }
 
 export default function DailyAttendanceScreen() {
+    const portal = usePortal();
     const params = useLocalSearchParams<{ mode?: string; date?: string }>();
     const queryClient = useQueryClient();
     const scrollRef = useRef<ScrollView>(null);
@@ -82,7 +86,8 @@ export default function DailyAttendanceScreen() {
     const [quickModeActive, setQuickModeActive] = useState(params.mode === "quick");
     const [searchInput, setSearchInput] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
-    const [branchModalOpen, setBranchModalOpen] = useState(false);
+    const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
+    const [datePickerOpen, setDatePickerOpen] = useState(false);
     const [inFlightEmployeeIds, setInFlightEmployeeIds] = useState<Record<string, boolean>>({});
     const [banner, setBanner] = useState<FeedbackBannerState | null>(null);
 
@@ -279,6 +284,7 @@ export default function DailyAttendanceScreen() {
                 }}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
+                onScrollBeginDrag={() => portal?.dismissAll()}
                 refreshControl={
                     <RefreshControl
                         refreshing={rosterQuery.isRefetching}
@@ -350,14 +356,13 @@ export default function DailyAttendanceScreen() {
                         </TouchableOpacity>
 
                         <TouchableOpacity
-                            onPress={() =>
-                                router.push({
-                                    pathname: "/attendance/calendar",
-                                    params: { date: selectedDate },
-                                })
-                            }
+                            onPress={() => setDatePickerOpen(true)}
                             activeOpacity={0.75}
+                            accessibilityRole="button"
+                            accessibilityLabel="Choose attendance date"
+                            className="flex-row items-center gap-1.5 px-2 py-1"
                         >
+                            <Ionicons name="calendar-outline" size={14} color={colors.primary} />
                             <Text
                                 style={[
                                     typography.caption,
@@ -390,38 +395,20 @@ export default function DailyAttendanceScreen() {
                         </TouchableOpacity>
                     </View>
 
-                    <TouchableOpacity
-                        onPress={() => setBranchModalOpen(true)}
-                        activeOpacity={0.8}
-                        className="flex-row items-center gap-1.5 px-3"
-                        style={[
-                            shadows.card,
-                            {
-                                height: 48,
-                                borderRadius: borderRadius.md,
-                                backgroundColor: colors.primarySoft,
-                                borderWidth: 1,
-                                borderColor: "#DCD5FA",
-                                maxWidth: 132,
-                            },
-                        ]}
-                    >
-                        <Ionicons
-                            name="business-outline"
-                            size={iconSizes.sm}
-                            color={colors.primary}
-                        />
-                        <Text
-                            style={[
-                                typography.caption,
-                                { color: colors.primaryDark, fontWeight: "700" },
-                            ]}
-                            numberOfLines={1}
-                        >
-                            {activeBranchLabel === "All Branches" ? "Branch" : activeBranchLabel}
-                        </Text>
-                        <Ionicons name="chevron-down" size={iconSizes.xs} color={colors.primary} />
-                    </TouchableOpacity>
+                    <BranchSelector
+                        branches={branches}
+                        selectedBranchId={selectedBranchId}
+                        onSelect={setSelectedBranchId}
+                        includeAllOption
+                        compactDisplayLabel={
+                            activeBranchLabel === "All Branches" ? "Branch" : activeBranchLabel
+                        }
+                        variant="compact"
+                        menuAlign="right"
+                        menuMinWidth={224}
+                        open={branchDropdownOpen}
+                        onOpenChange={setBranchDropdownOpen}
+                    />
                 </View>
 
                 {/* Summary Strip */}
@@ -554,7 +541,10 @@ export default function DailyAttendanceScreen() {
                         value={searchInput}
                         onChangeText={setSearchInput}
                         placeholder="Search..."
-                        onFilterPress={() => setBranchModalOpen(true)}
+                        onFilterPress={() => {
+                            scrollRef.current?.scrollTo({ y: 0, animated: true });
+                            setTimeout(() => setBranchDropdownOpen(true), 220);
+                        }}
                     />
                 </View>
 
@@ -662,108 +652,13 @@ export default function DailyAttendanceScreen() {
 
             <AttendanceUndoBanner banner={banner} onDismiss={() => setBanner(null)} />
 
-            {/* Branch Filter Modal */}
-            <Modal
-                visible={branchModalOpen}
-                transparent
-                animationType="slide"
-                onRequestClose={() => setBranchModalOpen(false)}
-            >
-                <View className="flex-1 justify-end" style={{ backgroundColor: colors.overlay }}>
-                    <View
-                        style={[
-                            shadows.hero,
-                            {
-                                backgroundColor: colors.surface,
-                                borderTopLeftRadius: borderRadius.xxl,
-                                borderTopRightRadius: borderRadius.xxl,
-                                paddingHorizontal: 20,
-                                paddingTop: 18,
-                                paddingBottom: 28,
-                                gap: 12,
-                            },
-                        ]}
-                    >
-                        <View className="flex-row items-center justify-between">
-                            <Text style={[typography.sectionTitle, { color: colors.textMain }]}>
-                                Select Branch
-                            </Text>
-                            <TouchableOpacity onPress={() => setBranchModalOpen(false)}>
-                                <Ionicons
-                                    name="close"
-                                    size={iconSizes.md}
-                                    color={colors.textMain}
-                                />
-                            </TouchableOpacity>
-                        </View>
-
-                        <View className="flex-row flex-wrap gap-2">
-                            <TouchableOpacity
-                                onPress={() => {
-                                    setSelectedBranchId("");
-                                    setBranchModalOpen(false);
-                                }}
-                                style={{
-                                    paddingHorizontal: 14,
-                                    paddingVertical: 8,
-                                    borderRadius: borderRadius.pill,
-                                    backgroundColor:
-                                        selectedBranchId === ""
-                                            ? colors.primary
-                                            : colors.surfaceMuted,
-                                }}
-                            >
-                                <Text
-                                    style={[
-                                        typography.caption,
-                                        {
-                                            color:
-                                                selectedBranchId === ""
-                                                    ? colors.textOnPrimary
-                                                    : colors.textMain,
-                                        },
-                                    ]}
-                                >
-                                    All Branches
-                                </Text>
-                            </TouchableOpacity>
-                            {branches.map((branch) => {
-                                const active = branch.id === selectedBranchId;
-                                return (
-                                    <TouchableOpacity
-                                        key={branch.id}
-                                        onPress={() => {
-                                            setSelectedBranchId(branch.id);
-                                            setBranchModalOpen(false);
-                                        }}
-                                        style={{
-                                            paddingHorizontal: 14,
-                                            paddingVertical: 8,
-                                            borderRadius: borderRadius.pill,
-                                            backgroundColor: active
-                                                ? colors.primary
-                                                : colors.surfaceMuted,
-                                        }}
-                                    >
-                                        <Text
-                                            style={[
-                                                typography.caption,
-                                                {
-                                                    color: active
-                                                        ? colors.textOnPrimary
-                                                        : colors.textMain,
-                                                },
-                                            ]}
-                                        >
-                                            {branch.name}
-                                        </Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
-                    </View>
-                </View>
-            </Modal>
+            <DatePickerModal
+                visible={datePickerOpen}
+                value={selectedDate}
+                title="Select Attendance Date"
+                onSelect={(iso) => setSelectedDate(iso)}
+                onClose={() => setDatePickerOpen(false)}
+            />
 
             <BottomNavigation
                 items={PREVIEW_NAV_ITEMS}

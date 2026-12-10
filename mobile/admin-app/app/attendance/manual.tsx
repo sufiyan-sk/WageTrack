@@ -13,7 +13,17 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { AppHeader, ErrorState, FormInput, LoadingState, PrimaryButton } from "@/components";
+import {
+    AppHeader,
+    BranchSelector,
+    DatePickerField,
+    EmployeeSelector,
+    ErrorState,
+    FormInput,
+    LoadingState,
+    PrimaryButton,
+    usePortal,
+} from "@/components";
 import { attendanceApi } from "@/features/attendance/attendanceApi";
 import {
     ATTENDANCE_STATUS_META,
@@ -41,6 +51,7 @@ function todayIso(): string {
 }
 
 export default function ManualAttendanceFormScreen() {
+    const portal = usePortal();
     const params = useLocalSearchParams<{
         employeeId?: string;
         date?: string;
@@ -192,6 +203,7 @@ export default function ManualAttendanceFormScreen() {
                         paddingBottom: 40,
                     }}
                     keyboardShouldPersistTaps="handled"
+                    onScrollBeginDrag={() => portal?.dismissAll()}
                     showsVerticalScrollIndicator={false}
                 >
                     <AppHeader
@@ -237,100 +249,31 @@ export default function ManualAttendanceFormScreen() {
                                     Employee & Date
                                 </Text>
 
-                                <ScrollView
-                                    horizontal
-                                    showsHorizontalScrollIndicator={false}
-                                    contentContainerStyle={{ gap: 8 }}
-                                >
-                                    {employees.map((emp) => {
-                                        const selected = emp.id === employeeId;
-                                        return (
-                                            <TouchableOpacity
-                                                key={emp.id}
-                                                onPress={() => {
-                                                    setEmployeeId(emp.id);
-                                                    setBranchId(emp.primary_branch.id);
-                                                }}
-                                                activeOpacity={0.8}
-                                                style={{
-                                                    paddingHorizontal: 12,
-                                                    paddingVertical: 8,
-                                                    borderRadius: borderRadius.pill,
-                                                    backgroundColor: selected
-                                                        ? colors.primary
-                                                        : colors.surfaceMuted,
-                                                    borderWidth: 1,
-                                                    borderColor: selected
-                                                        ? colors.primary
-                                                        : colors.borderSubtle,
-                                                }}
-                                            >
-                                                <Text
-                                                    style={[
-                                                        typography.caption,
-                                                        {
-                                                            color: selected
-                                                                ? colors.textOnPrimary
-                                                                : colors.textMain,
-                                                            fontWeight: selected ? "700" : "500",
-                                                        },
-                                                    ]}
-                                                >
-                                                    {emp.full_name} ({emp.employee_code})
-                                                </Text>
-                                            </TouchableOpacity>
-                                        );
-                                    })}
-                                </ScrollView>
-
-                                <FormInput
-                                    label="Attendance Date *"
-                                    value={attendanceDate}
-                                    onChangeText={setAttendanceDate}
-                                    autoCapitalize="none"
-                                    placeholder="YYYY-MM-DD"
+                                <EmployeeSelector
+                                    label="Employee *"
+                                    employees={employees}
+                                    selectedEmployeeId={employeeId}
+                                    onSelect={(emp) => {
+                                        setEmployeeId(emp.id);
+                                        setBranchId(emp.primary_branch.id);
+                                    }}
+                                    loading={employeesQuery.isLoading}
                                 />
 
-                                <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                                    Branch
-                                </Text>
-                                <View className="flex-row flex-wrap gap-2">
-                                    {branches.map((branch) => {
-                                        const active = branch.id === branchId;
-                                        return (
-                                            <TouchableOpacity
-                                                key={branch.id}
-                                                onPress={() => setBranchId(branch.id)}
-                                                style={{
-                                                    paddingHorizontal: 12,
-                                                    paddingVertical: 7,
-                                                    borderRadius: borderRadius.pill,
-                                                    backgroundColor: active
-                                                        ? colors.primarySoft
-                                                        : colors.surfaceMuted,
-                                                    borderWidth: 1,
-                                                    borderColor: active
-                                                        ? colors.primary
-                                                        : colors.borderSubtle,
-                                                }}
-                                            >
-                                                <Text
-                                                    style={[
-                                                        typography.caption,
-                                                        {
-                                                            color: active
-                                                                ? colors.primaryDark
-                                                                : colors.textSecondary,
-                                                            fontWeight: active ? "700" : "500",
-                                                        },
-                                                    ]}
-                                                >
-                                                    {branch.name}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        );
-                                    })}
-                                </View>
+                                <DatePickerField
+                                    label="Attendance Date *"
+                                    value={attendanceDate}
+                                    onChange={setAttendanceDate}
+                                    modalTitle="Select Attendance Date"
+                                />
+
+                                <BranchSelector
+                                    label="Branch"
+                                    branches={branches}
+                                    selectedBranchId={branchId}
+                                    onSelect={setBranchId}
+                                    loading={branchesQuery.isLoading}
+                                />
                             </View>
 
                             {/* Status & Shift Times */}

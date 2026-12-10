@@ -5,7 +5,15 @@ import { useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { AppHeader, ErrorState, LoadingState, PrimaryButton, StatusBadge } from "@/components";
+import {
+    AppHeader,
+    EmployeeSelector,
+    ErrorState,
+    LoadingState,
+    PrimaryButton,
+    StatusBadge,
+    usePortal,
+} from "@/components";
 import { attendanceApi, formatWorkedMinutes } from "@/features/attendance/attendanceApi";
 import { ATTENDANCE_STATUS_META, type AttendanceRosterItem } from "@/features/attendance/types";
 import { employeeApi } from "@/features/employees/employeeApi";
@@ -34,6 +42,7 @@ function formatMonthTitle(monthKey: string): string {
 }
 
 export default function AttendanceCalendarScreen() {
+    const portal = usePortal();
     const params = useLocalSearchParams<{ employeeId?: string; date?: string }>();
     const [monthKey, setMonthKey] = useState(
         currentMonthKey(typeof params.date === "string" ? params.date : undefined),
@@ -114,6 +123,8 @@ export default function AttendanceCalendarScreen() {
                     paddingHorizontal: spacing.screenHorizontal,
                     paddingBottom: 40,
                 }}
+                keyboardShouldPersistTaps="handled"
+                onScrollBeginDrag={() => portal?.dismissAll()}
                 showsVerticalScrollIndicator={false}
             >
                 <AppHeader
@@ -128,43 +139,13 @@ export default function AttendanceCalendarScreen() {
                 />
 
                 {/* Employee Selector */}
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ gap: 8 }}
-                >
-                    {employees.map((emp) => {
-                        const active = emp.id === selectedEmployeeId;
-                        return (
-                            <TouchableOpacity
-                                key={emp.id}
-                                onPress={() => setSelectedEmployeeId(emp.id)}
-                                style={{
-                                    paddingHorizontal: 13,
-                                    paddingVertical: 7,
-                                    borderRadius: borderRadius.pill,
-                                    backgroundColor: active ? colors.primary : colors.surface,
-                                    borderWidth: 1,
-                                    borderColor: active ? colors.primary : colors.borderSubtle,
-                                }}
-                            >
-                                <Text
-                                    style={[
-                                        typography.caption,
-                                        {
-                                            color: active
-                                                ? colors.textOnPrimary
-                                                : colors.textSecondary,
-                                            fontWeight: active ? "700" : "500",
-                                        },
-                                    ]}
-                                >
-                                    {emp.full_name}
-                                </Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                </ScrollView>
+                <EmployeeSelector
+                    employees={employees}
+                    selectedEmployeeId={selectedEmployeeId}
+                    onSelect={(emp) => setSelectedEmployeeId(emp.id)}
+                    loading={employeesQuery.isLoading}
+                    showCardShadow
+                />
 
                 {/* Month Switcher */}
                 <View
