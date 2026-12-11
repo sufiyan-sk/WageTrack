@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import {
     AppHeader,
     BranchSelector,
+    BulkAttendancePanel,
     DatePickerField,
     EmployeeSelector,
     ErrorState,
@@ -56,9 +57,12 @@ export default function ManualAttendanceFormScreen() {
         employeeId?: string;
         date?: string;
         branchId?: string;
+        allowBulk?: string;
     }>();
     const queryClient = useQueryClient();
+    const canUseBulk = params.allowBulk === "1";
 
+    const [entryMode, setEntryMode] = useState<"individual" | "bulk">("individual");
     const [employeeId, setEmployeeId] = useState(
         typeof params.employeeId === "string" ? params.employeeId : "",
     );
@@ -207,13 +211,93 @@ export default function ManualAttendanceFormScreen() {
                     showsVerticalScrollIndicator={false}
                 >
                     <AppHeader
-                        title="Manual Attendance"
-                        subtitle={`Company TZ: ${companyQuery.data?.timezone ?? "Asia/Kolkata"}`}
+                        title={
+                            canUseBulk && entryMode === "bulk"
+                                ? "Bulk Attendance"
+                                : "Manual Attendance"
+                        }
+                        subtitle={
+                            canUseBulk && entryMode === "bulk"
+                                ? "Mark eligible NOT_MARKED staff"
+                                : `Company TZ: ${companyQuery.data?.timezone ?? "Asia/Kolkata"}`
+                        }
                         showBack
                         onBackPress={() => router.back()}
                     />
 
-                    {isLoading ? (
+                    {canUseBulk ? (
+                        <View
+                            className="mb-4 flex-row p-1"
+                            style={{
+                                backgroundColor: colors.surfaceMuted,
+                                borderRadius: borderRadius.md,
+                                borderWidth: 1,
+                                borderColor: colors.borderSubtle,
+                            }}
+                        >
+                            {(
+                                [
+                                    {
+                                        key: "individual" as const,
+                                        label: "Single Employee",
+                                        icon: "person-outline" as const,
+                                    },
+                                    {
+                                        key: "bulk" as const,
+                                        label: "Bulk Attendance",
+                                        icon: "layers-outline" as const,
+                                    },
+                                ] as const
+                            ).map((tab) => {
+                                const active = entryMode === tab.key;
+                                return (
+                                    <TouchableOpacity
+                                        key={tab.key}
+                                        onPress={() => {
+                                            portal?.dismissAll();
+                                            setEntryMode(tab.key);
+                                        }}
+                                        activeOpacity={0.8}
+                                        className="flex-1 flex-row items-center justify-center gap-1.5 py-2.5"
+                                        style={{
+                                            borderRadius: borderRadius.sm,
+                                            backgroundColor: active
+                                                ? colors.surface
+                                                : "transparent",
+                                            ...(active ? shadows.card : undefined),
+                                        }}
+                                    >
+                                        <Ionicons
+                                            name={tab.icon}
+                                            size={iconSizes.sm}
+                                            color={active ? colors.primary : colors.textSecondary}
+                                        />
+                                        <Text
+                                            style={[
+                                                typography.caption,
+                                                {
+                                                    color: active
+                                                        ? colors.primaryDark
+                                                        : colors.textSecondary,
+                                                    fontWeight: active ? "700" : "500",
+                                                },
+                                            ]}
+                                        >
+                                            {tab.label}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+                    ) : null}
+
+                    {canUseBulk && entryMode === "bulk" ? (
+                        <BulkAttendancePanel
+                            attendanceDate={attendanceDate}
+                            onChangeDate={setAttendanceDate}
+                            onBackPress={() => router.back()}
+                        />
+                    ) : isLoading ? (
                         <LoadingState count={4} />
                     ) : loadError ? (
                         <ErrorState

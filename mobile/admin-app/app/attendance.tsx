@@ -20,6 +20,7 @@ import {
     SearchBar,
     usePortal,
     type FeedbackBannerState,
+    type SearchFilterChip,
 } from "@/components";
 import { attendanceApi } from "@/features/attendance/attendanceApi";
 import type { AttendanceFilterTab, AttendanceRosterItem } from "@/features/attendance/types";
@@ -28,16 +29,23 @@ import { ApiClientError } from "@/lib/httpClient";
 import { navigateToPreviewTab, PREVIEW_NAV_ITEMS } from "@/navigation/previewNav";
 import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
 
-const FILTER_TABS: { key: AttendanceFilterTab; label: string }[] = [
+const EXTRA_FILTER_TABS: { key: AttendanceFilterTab; label: string }[] = [
     { key: "ALL", label: "All" },
-    { key: "NOT_MARKED", label: "Not Marked" },
-    { key: "PRESENT", label: "Present" },
-    { key: "HALF_DAY", label: "Half Day" },
-    { key: "ABSENT", label: "Absent" },
     { key: "LEAVE", label: "Leave" },
     { key: "HOLIDAY", label: "Holiday" },
     { key: "WEEKLY_OFF", label: "Weekly Off" },
 ];
+
+const STATUS_FILTER_LABELS: Record<AttendanceFilterTab, string> = {
+    ALL: "All",
+    NOT_MARKED: "Not Marked",
+    PRESENT: "Present",
+    HALF_DAY: "Half Day",
+    ABSENT: "Absent",
+    LEAVE: "Leave",
+    HOLIDAY: "Holiday",
+    WEEKLY_OFF: "Weekly Off",
+};
 
 function todayIso(): string {
     const now = new Date();
@@ -86,7 +94,7 @@ export default function DailyAttendanceScreen() {
     const [quickModeActive, setQuickModeActive] = useState(params.mode === "quick");
     const [searchInput, setSearchInput] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
-    const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
+    const [filtersVisible, setFiltersVisible] = useState(false);
     const [datePickerOpen, setDatePickerOpen] = useState(false);
     const [inFlightEmployeeIds, setInFlightEmployeeIds] = useState<Record<string, boolean>>({});
     const [banner, setBanner] = useState<FeedbackBannerState | null>(null);
@@ -244,6 +252,20 @@ export default function DailyAttendanceScreen() {
         }
     };
 
+    const activeSearchChips = useMemo<SearchFilterChip[]>(() => {
+        if (filterTab === "ALL") return [];
+        return [
+            {
+                key: filterTab,
+                label: STATUS_FILTER_LABELS[filterTab],
+                onRemove: () => {
+                    setQuickModeActive(false);
+                    setFilterTab("ALL");
+                },
+            },
+        ];
+    }, [filterTab]);
+
     const handleRowPress = (item: AttendanceRosterItem) => {
         if (item.id) {
             router.push({ pathname: "/attendance/[id]", params: { id: item.id } });
@@ -314,7 +336,7 @@ export default function DailyAttendanceScreen() {
                             onPress: () =>
                                 router.push({
                                     pathname: "/attendance/manual",
-                                    params: { date: selectedDate },
+                                    params: { date: selectedDate, allowBulk: "1" },
                                 }),
                         },
                     ]}
@@ -406,8 +428,6 @@ export default function DailyAttendanceScreen() {
                         variant="compact"
                         menuAlign="right"
                         menuMinWidth={224}
-                        open={branchDropdownOpen}
-                        onOpenChange={setBranchDropdownOpen}
                     />
                 </View>
 
@@ -434,163 +454,104 @@ export default function DailyAttendanceScreen() {
                     />
                 </View>
 
-                {/* Action Shortcuts: Manual Form, Bulk Attendance, Calendar */}
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    className="mt-3"
-                    contentContainerStyle={{ gap: 8 }}
-                >
-                    <TouchableOpacity
-                        onPress={() =>
-                            router.push({
-                                pathname: "/attendance/manual",
-                                params: { date: selectedDate },
-                            })
-                        }
-                        activeOpacity={0.8}
-                        className="flex-row items-center gap-1.5 px-3 py-2"
-                        style={{
-                            borderRadius: borderRadius.pill,
-                            backgroundColor: colors.surface,
-                            borderWidth: 1,
-                            borderColor: colors.borderSubtle,
-                        }}
-                    >
-                        <Ionicons
-                            name="create-outline"
-                            size={iconSizes.xs}
-                            color={colors.primary}
-                        />
-                        <Text
-                            style={[
-                                typography.caption,
-                                { color: colors.primaryDark, fontWeight: "600" },
-                            ]}
-                        >
-                            Manual Mark
-                        </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        onPress={() =>
-                            router.push({
-                                pathname: "/attendance/bulk",
-                                params: { date: selectedDate },
-                            })
-                        }
-                        activeOpacity={0.8}
-                        className="flex-row items-center gap-1.5 px-3 py-2"
-                        style={{
-                            borderRadius: borderRadius.pill,
-                            backgroundColor: colors.surface,
-                            borderWidth: 1,
-                            borderColor: colors.borderSubtle,
-                        }}
-                    >
-                        <Ionicons
-                            name="layers-outline"
-                            size={iconSizes.xs}
-                            color={colors.primary}
-                        />
-                        <Text
-                            style={[
-                                typography.caption,
-                                { color: colors.primaryDark, fontWeight: "600" },
-                            ]}
-                        >
-                            Bulk Attendance
-                        </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        onPress={() =>
-                            router.push({
-                                pathname: "/attendance/calendar",
-                                params: { date: selectedDate },
-                            })
-                        }
-                        activeOpacity={0.8}
-                        className="flex-row items-center gap-1.5 px-3 py-2"
-                        style={{
-                            borderRadius: borderRadius.pill,
-                            backgroundColor: colors.surface,
-                            borderWidth: 1,
-                            borderColor: colors.borderSubtle,
-                        }}
-                    >
-                        <Ionicons
-                            name="calendar-outline"
-                            size={iconSizes.xs}
-                            color={colors.primary}
-                        />
-                        <Text
-                            style={[
-                                typography.caption,
-                                { color: colors.primaryDark, fontWeight: "600" },
-                            ]}
-                        >
-                            Calendar View
-                        </Text>
-                    </TouchableOpacity>
-                </ScrollView>
-
-                {/* Search & Status Filter Chips */}
-                <View className="mt-3">
+                {/* Search & Collapsible Status Filters */}
+                <View className="mt-3.5">
                     <SearchBar
                         value={searchInput}
                         onChangeText={setSearchInput}
                         placeholder="Search..."
-                        onFilterPress={() => {
-                            scrollRef.current?.scrollTo({ y: 0, animated: true });
-                            setTimeout(() => setBranchDropdownOpen(true), 220);
-                        }}
+                        filterActive={filtersVisible}
+                        filterChips={activeSearchChips}
+                        onFilterPress={() => setFiltersVisible((prev) => !prev)}
                     />
                 </View>
 
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    className="mt-3"
-                    contentContainerStyle={{ gap: 8 }}
-                >
-                    {FILTER_TABS.map((tab) => {
-                        const active = filterTab === tab.key;
-                        const count = getTabCount(tab.key);
-                        return (
+                {filtersVisible ? (
+                    <View
+                        className="mt-3 gap-2.5 p-3.5"
+                        style={[
+                            shadows.card,
+                            {
+                                backgroundColor: colors.surface,
+                                borderRadius: borderRadius.lg,
+                                borderWidth: 1,
+                                borderColor: colors.borderSubtle,
+                            },
+                        ]}
+                    >
+                        <View className="flex-row items-center justify-between">
+                            <Text style={[typography.cardTitle, { color: colors.textMain }]}>
+                                Filter Attendance
+                            </Text>
                             <TouchableOpacity
-                                key={tab.key}
                                 onPress={() => {
-                                    setQuickModeActive(tab.key === "NOT_MARKED");
-                                    setFilterTab(tab.key);
+                                    setQuickModeActive(false);
+                                    setFilterTab("ALL");
                                 }}
-                                activeOpacity={0.8}
-                                style={{
-                                    paddingHorizontal: 13,
-                                    paddingVertical: 7,
-                                    borderRadius: borderRadius.pill,
-                                    backgroundColor: active ? colors.primaryDark : colors.surface,
-                                    borderWidth: 1,
-                                    borderColor: active ? colors.primaryDark : colors.borderSubtle,
-                                }}
+                                activeOpacity={0.7}
                             >
                                 <Text
                                     style={[
                                         typography.caption,
-                                        {
-                                            color: active
-                                                ? colors.textOnPrimary
-                                                : colors.textSecondary,
-                                            fontWeight: active ? "700" : "500",
-                                        },
+                                        { color: colors.primary, fontWeight: "700" },
                                     ]}
                                 >
-                                    {tab.label} ({count})
+                                    Reset Default
                                 </Text>
                             </TouchableOpacity>
-                        );
-                    })}
-                </ScrollView>
+                        </View>
+
+                        <View className="gap-1.5">
+                            <Text style={[typography.micro, { color: colors.textSecondary }]}>
+                                OTHER STATUSES
+                            </Text>
+                            <View className="flex-row flex-wrap gap-2">
+                                {EXTRA_FILTER_TABS.map((tab) => {
+                                    const active = filterTab === tab.key;
+                                    const count = getTabCount(tab.key);
+                                    return (
+                                        <TouchableOpacity
+                                            key={tab.key}
+                                            onPress={() => {
+                                                setQuickModeActive(false);
+                                                setFilterTab(
+                                                    active && tab.key !== "ALL" ? "ALL" : tab.key,
+                                                );
+                                            }}
+                                            activeOpacity={0.8}
+                                            style={{
+                                                paddingHorizontal: 13,
+                                                paddingVertical: 7,
+                                                borderRadius: borderRadius.pill,
+                                                backgroundColor: active
+                                                    ? colors.primaryDark
+                                                    : colors.surfaceMuted,
+                                                borderWidth: 1,
+                                                borderColor: active
+                                                    ? colors.primaryDark
+                                                    : colors.borderSubtle,
+                                            }}
+                                        >
+                                            <Text
+                                                style={[
+                                                    typography.caption,
+                                                    {
+                                                        color: active
+                                                            ? colors.textOnPrimary
+                                                            : colors.textSecondary,
+                                                        fontWeight: active ? "700" : "500",
+                                                    },
+                                                ]}
+                                            >
+                                                {tab.label} ({count})
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        </View>
+                    </View>
+                ) : null}
 
                 {/* Employee Roster List */}
                 <View className="mt-3.5 flex-row items-center justify-between">

@@ -18,6 +18,7 @@ export {
     type BottomNavigationProps,
 } from "./BottomNavigation";
 export { BranchSelector, type BranchSelectorProps } from "./BranchSelector";
+export { BulkAttendancePanel, type BulkAttendancePanelProps } from "./BulkAttendancePanel";
 export { ConfirmationDialog, type ConfirmationDialogProps } from "./ConfirmationDialog";
 export { DatePickerField, type DatePickerFieldProps } from "./DatePickerField";
 export { DatePickerModal, type DatePickerModalProps } from "./DatePickerModal";
