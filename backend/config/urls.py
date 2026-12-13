@@ -17,6 +17,10 @@ urlpatterns = [
     path("api/v1/branches/", include("apps.companies.branch_urls")),
     path("api/v1/employees/", include("apps.employees.urls")),
     path("api/v1/attendance/", include("apps.attendance.urls")),
+    path("api/v1/compensation/", include("apps.wages.compensation_urls")),
+    path("api/v1/wages/", include("apps.wages.urls")),
+    path("api/v1/payments/", include("apps.payments.urls")),
+    path("api/v1/advances/", include("apps.payments.advance_urls")),
     path("api/v1/admin/", include("apps.audit.urls")),
 ]
 

@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
-import { Text, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 
 import { StatusBadge, type BadgeTone } from "./StatusBadge";
 import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
@@ -17,6 +17,7 @@ export interface WageCardProps {
     settlementLabel?: string;
     settlementTone?: BadgeTone;
     icon?: IconName;
+    onPress?: () => void;
 }
 
 export function WageCard({
@@ -29,10 +30,11 @@ export function WageCard({
     settlementLabel,
     settlementTone = "primary",
     icon = "cash-outline",
+    onPress,
 }: WageCardProps) {
     const isCredit = direction === "credit";
 
-    return (
+    const cardContent = (
         <View
             style={[
                 shadows.card,
@@ -115,4 +117,13 @@ export function WageCard({
             </View>
         </View>
     );
+
+    if (onPress) {
+        return (
+            <TouchableOpacity onPress={onPress} activeOpacity={0.82}>
+                {cardContent}
+            </TouchableOpacity>
+        );
+    }
+    return cardContent;
 }

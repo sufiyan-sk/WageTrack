@@ -7,6 +7,8 @@ from apps.employees.views import (
     EmployeeListCreateView,
     EmployeeStatusView,
 )
+from apps.payments.views import EmployeeOutstandingDetailView, EmployeePaymentHistoryView
+from apps.wages.views import EmployeeCompensationView, EmployeeWageSummaryView
 
 app_name = "employees"
 
@@ -19,5 +21,25 @@ urlpatterns = [
         "<uuid:employee_id>/attendance/",
         EmployeeAttendanceHistoryView.as_view(),
         name="attendance-history",
+    ),
+    path(
+        "<uuid:employee_id>/compensation/",
+        EmployeeCompensationView.as_view(),
+        name="compensation-history",
+    ),
+    path(
+        "<uuid:employee_id>/wages/",
+        EmployeeWageSummaryView.as_view(),
+        name="wage-summary",
+    ),
+    path(
+        "<uuid:employee_id>/payments/",
+        EmployeePaymentHistoryView.as_view(),
+        name="payment-history",
+    ),
+    path(
+        "<uuid:employee_id>/outstanding/",
+        EmployeeOutstandingDetailView.as_view(),
+        name="outstanding-detail",
     ),
 ]

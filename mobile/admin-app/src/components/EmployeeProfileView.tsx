@@ -147,6 +147,15 @@ export function EmployeeProfileView({ employeeId }: EmployeeProfileViewProps) {
                 onBackPress={() => router.back()}
                 actions={[
                     {
+                        icon: "wallet-outline",
+                        accessibilityLabel: "Employee wage profile",
+                        onPress: () =>
+                            router.push({
+                                pathname: "/employees/[id]/wages",
+                                params: { id: employee.id },
+                            }),
+                    },
+                    {
                         icon: "calendar-outline",
                         accessibilityLabel: "View attendance calendar",
                         onPress: () =>
@@ -269,6 +278,34 @@ export function EmployeeProfileView({ employeeId }: EmployeeProfileViewProps) {
                         </View>
                     </View>
                 </LinearGradient>
+            </View>
+
+            {/* Quick Financial & Attendance Shortcuts */}
+            <View className="mt-4 flex-row gap-2.5">
+                <View className="flex-1">
+                    <SecondaryButton
+                        label="Wage Profile"
+                        icon="wallet-outline"
+                        onPress={() =>
+                            router.push({
+                                pathname: "/employees/[id]/wages",
+                                params: { id: employee.id },
+                            })
+                        }
+                    />
+                </View>
+                <View className="flex-1">
+                    <PrimaryButton
+                        label="Pay / History"
+                        icon="card-outline"
+                        onPress={() =>
+                            router.push({
+                                pathname: "/employees/[id]/payments",
+                                params: { id: employee.id },
+                            })
+                        }
+                    />
+                </View>
             </View>
 
             {actionError ? (

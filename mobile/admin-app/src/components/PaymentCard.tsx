@@ -10,8 +10,10 @@ export interface PaymentCardProps {
     dateLabel: string;
     methodLabel: string;
     referenceLabel?: string;
+    allocationSummary?: string;
     amountLabel: string;
     status: "posted" | "reversed";
+    onPress?: () => void;
     onReversePress?: () => void;
 }
 
@@ -21,14 +23,18 @@ export function PaymentCard({
     dateLabel,
     methodLabel,
     referenceLabel,
+    allocationSummary,
     amountLabel,
     status,
+    onPress,
     onReversePress,
 }: PaymentCardProps) {
     const isReversed = status === "reversed";
 
     return (
-        <View
+        <Pressable
+            onPress={onPress}
+            disabled={!onPress}
             style={[
                 shadows.card,
                 {
@@ -85,6 +91,13 @@ export function PaymentCard({
                             {dateLabel} · {methodLabel}
                             {referenceLabel ? ` · ${referenceLabel}` : ""}
                         </Text>
+                        {allocationSummary ? (
+                            <Text
+                                style={[typography.micro, { color: colors.primary, marginTop: 3 }]}
+                            >
+                                {allocationSummary}
+                            </Text>
+                        ) : null}
                     </View>
                 </View>
 
@@ -134,6 +147,6 @@ export function PaymentCard({
                     </Pressable>
                 </View>
             ) : null}
-        </View>
+        </Pressable>
     );
 }

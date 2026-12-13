@@ -764,6 +764,17 @@ def correct_attendance_record(
     record.updated_by = actor
     record.save()
 
+    from apps.wages.services import recalculate_wages_for_attendance_correction
+
+    wage_adjustments = recalculate_wages_for_attendance_correction(
+        company=company,
+        attendance_record=record,
+        actor=actor,
+        actor_role=actor_role,
+        reason=reason,
+        request=request,
+    )
+
     new_state = _snapshot_record(record)
 
     AttendanceCorrectionLog.objects.create(
@@ -773,7 +784,7 @@ def correct_attendance_record(
         previous_state=previous_state,
         new_state=new_state,
         reason=reason,
-        wage_adjustment_triggered=False,
+        wage_adjustment_triggered=bool(wage_adjustments),
     )
     AttendanceEvent.objects.create(
         company=company,
