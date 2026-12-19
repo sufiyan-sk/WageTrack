@@ -256,14 +256,49 @@ export default function EmployeeWageProfileScreen() {
                                 <Text style={[typography.sectionTitle, { color: colors.textMain }]}>
                                     Active Compensation Profile
                                 </Text>
-                                {currentComp ? (
-                                    <StatusBadge
-                                        label={currentComp.compensation_type}
-                                        tone="primary"
-                                        size="sm"
-                                        showDot={false}
-                                    />
-                                ) : null}
+                                <View className="flex-row items-center gap-2">
+                                    {currentComp?.can_edit_in_place ? (
+                                        <TouchableOpacity
+                                            onPress={() =>
+                                                router.push({
+                                                    pathname: "/compensation/configure",
+                                                    params: {
+                                                        employeeId,
+                                                        profileId: currentComp.id,
+                                                        mode: "edit",
+                                                    },
+                                                })
+                                            }
+                                            className="flex-row items-center gap-1 px-2.5 py-1"
+                                            style={{
+                                                borderRadius: borderRadius.pill,
+                                                backgroundColor: colors.primarySoft,
+                                            }}
+                                        >
+                                            <Ionicons
+                                                name="create-outline"
+                                                size={14}
+                                                color={colors.primaryDark}
+                                            />
+                                            <Text
+                                                style={[
+                                                    typography.micro,
+                                                    { color: colors.primaryDark },
+                                                ]}
+                                            >
+                                                Edit
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ) : null}
+                                    {currentComp ? (
+                                        <StatusBadge
+                                            label={currentComp.compensation_type}
+                                            tone="primary"
+                                            size="sm"
+                                            showDot={false}
+                                        />
+                                    ) : null}
+                                </View>
                             </View>
 
                             {currentComp ? (

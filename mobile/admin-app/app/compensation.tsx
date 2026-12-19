@@ -318,14 +318,54 @@ export default function CompensationListScreen() {
                                                 ? ` → ${item.effective_end_date}`
                                                 : " → Active"}
                                         </Text>
-                                        <Text
-                                            style={[
-                                                typography.micro,
-                                                { color: colors.primary, fontWeight: "700" },
-                                            ]}
-                                        >
-                                            {item.payment_frequency} · OT: {item.overtime_policy}
-                                        </Text>
+                                        <View className="flex-row items-center gap-2">
+                                            <Text
+                                                style={[
+                                                    typography.micro,
+                                                    { color: colors.primary, fontWeight: "700" },
+                                                ]}
+                                            >
+                                                {item.payment_frequency} · OT:{" "}
+                                                {item.overtime_policy}
+                                            </Text>
+                                            {!isHistorical ? (
+                                                <TouchableOpacity
+                                                    onPress={() =>
+                                                        router.push({
+                                                            pathname: "/compensation/configure",
+                                                            params: {
+                                                                employeeId: item.employee_id,
+                                                                profileId: item.id,
+                                                                mode: item.can_edit_in_place
+                                                                    ? "edit"
+                                                                    : "new_version",
+                                                            },
+                                                        })
+                                                    }
+                                                    className="flex-row items-center gap-1 px-2.5 py-1"
+                                                    style={{
+                                                        borderRadius: borderRadius.pill,
+                                                        backgroundColor: colors.primarySoft,
+                                                    }}
+                                                >
+                                                    <Ionicons
+                                                        name="create-outline"
+                                                        size={13}
+                                                        color={colors.primaryDark}
+                                                    />
+                                                    <Text
+                                                        style={[
+                                                            typography.micro,
+                                                            { color: colors.primaryDark },
+                                                        ]}
+                                                    >
+                                                        {item.can_edit_in_place
+                                                            ? "Edit"
+                                                            : "New Rate"}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            ) : null}
+                                        </View>
                                     </View>
                                 </TouchableOpacity>
                             );

@@ -21,6 +21,7 @@ class CompensationProfileSerializer(serializers.ModelSerializer):
     employee_code = serializers.CharField(source="employee.employee_code", read_only=True)
     branch_name = serializers.CharField(source="employee.primary_branch.name", read_only=True)
     created_by_name = serializers.SerializerMethodField()
+    can_edit_in_place = serializers.SerializerMethodField()
 
     class Meta:
         model = CompensationProfile
@@ -52,6 +53,7 @@ class CompensationProfileSerializer(serializers.ModelSerializer):
             "applicable_attendance_policy_id",
             "notes",
             "is_active",
+            "can_edit_in_place",
             "created_by_name",
             "created_at",
             "updated_at",
@@ -59,6 +61,14 @@ class CompensationProfileSerializer(serializers.ModelSerializer):
 
     def get_created_by_name(self, obj: CompensationProfile) -> str | None:
         return obj.created_by.full_name if obj.created_by else None
+
+    def get_can_edit_in_place(self, obj: CompensationProfile) -> bool:
+        if not obj.is_active or obj.effective_end_date is not None:
+            return False
+        has_entries = getattr(obj, "_has_wage_entries", None)
+        if has_entries is None:
+            has_entries = obj.wage_entries.exists()
+        return not bool(has_entries)
 
 
 class CompensationProfileCreateSerializer(serializers.Serializer):
@@ -167,6 +177,79 @@ class CompensationProfileCreateSerializer(serializers.Serializer):
                 }
             )
         return attrs
+
+
+class CompensationProfileUpdateSerializer(serializers.Serializer):
+    compensation_type = serializers.ChoiceField(
+        choices=CompensationTypeChoices.choices, required=False
+    )
+    rate = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0.01"), required=False
+    )
+    effective_start_date = serializers.DateField(required=False)
+    payment_frequency = serializers.ChoiceField(
+        choices=PaymentScheduleChoices.choices,
+        required=False,
+    )
+    standard_work_hours = serializers.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        min_value=Decimal("0.50"),
+        max_value=Decimal("24.00"),
+        required=False,
+    )
+    overtime_policy = serializers.ChoiceField(
+        choices=OvertimePolicyChoices.choices,
+        required=False,
+    )
+    overtime_multiplier = serializers.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        min_value=Decimal("1.00"),
+        max_value=Decimal("5.00"),
+        required=False,
+    )
+    overtime_hourly_rate = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+        required=False,
+        allow_null=True,
+    )
+    half_day_policy = serializers.ChoiceField(
+        choices=HalfDayPolicyChoices.choices,
+        required=False,
+    )
+    half_day_ratio = serializers.DecimalField(
+        max_digits=4,
+        decimal_places=3,
+        min_value=Decimal("0.010"),
+        max_value=Decimal("1.000"),
+        required=False,
+    )
+    half_day_fixed_amount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+        required=False,
+        allow_null=True,
+    )
+    pay_on_holiday = serializers.BooleanField(required=False)
+    pay_on_weekly_off = serializers.BooleanField(required=False)
+    pay_on_leave = serializers.BooleanField(required=False)
+    deduct_breaks = serializers.BooleanField(required=False)
+    working_day_policy = serializers.ChoiceField(
+        choices=WorkingDayPolicyChoices.choices,
+        required=False,
+    )
+    monthly_working_days = serializers.IntegerField(
+        min_value=1,
+        max_value=31,
+        required=False,
+    )
+    deduct_unpaid_absence = serializers.BooleanField(required=False)
+    applicable_attendance_policy_id = serializers.UUIDField(required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True)
 
 
 class WageLedgerEntrySerializer(serializers.ModelSerializer):

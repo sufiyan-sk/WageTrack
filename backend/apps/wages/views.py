@@ -17,6 +17,7 @@ from apps.wages.serializers import (
     BonusDeductionCreateSerializer,
     CompensationProfileCreateSerializer,
     CompensationProfileSerializer,
+    CompensationProfileUpdateSerializer,
     WageGenerateSerializer,
     WageLedgerEntrySerializer,
     WageRecalculateSerializer,
@@ -26,12 +27,14 @@ from apps.wages.services import (
     create_bonus_or_deduction_entry,
     create_compensation_profile,
     generate_wages,
+    get_compensation_profile,
     get_employee_compensation_overview,
     get_employee_wage_summary,
     list_compensation_profiles,
     list_outstanding_wages,
     list_wage_entries,
     recalculate_wages_for_attendance_correction,
+    update_compensation_profile,
 )
 
 
@@ -102,6 +105,42 @@ class CompensationListCreateView(APIView):
             CompensationProfileSerializer(profile).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class CompensationDetailView(APIView):
+    permission_classes = [IsCompanyAdmin]
+
+    @extend_schema(
+        summary="Retrieve a compensation profile by ID",
+        responses={200: CompensationProfileSerializer},
+        tags=["Compensation"],
+    )
+    def get(self, request: Request, profile_id: UUID) -> Response:
+        membership = resolve_company_membership(request)
+        assert membership is not None
+        profile = get_compensation_profile(company=membership.company, profile_id=profile_id)
+        return Response(CompensationProfileSerializer(profile).data)
+
+    @extend_schema(
+        summary="Edit an unused active compensation profile in place (blocked once wages exist)",
+        request=CompensationProfileUpdateSerializer,
+        responses={200: CompensationProfileSerializer},
+        tags=["Compensation"],
+    )
+    def patch(self, request: Request, profile_id: UUID) -> Response:
+        membership = resolve_company_membership(request)
+        assert membership is not None
+        serializer = CompensationProfileUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        profile = update_compensation_profile(
+            company=membership.company,
+            profile_id=profile_id,
+            actor=request.user,  # type: ignore[arg-type]
+            actor_role=membership.role,
+            data=serializer.validated_data,
+            request=request,
+        )
+        return Response(CompensationProfileSerializer(profile).data)
 
 
 class EmployeeCompensationView(APIView):

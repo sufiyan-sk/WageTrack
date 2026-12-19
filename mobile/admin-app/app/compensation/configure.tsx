@@ -1,7 +1,16 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, Switch, Text, View } from "react-native";
+import {
+    KeyboardAvoidingView,
+    Platform,
+    Pressable,
+    ScrollView,
+    Switch,
+    Text,
+    View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -20,14 +29,15 @@ import { getTodayIsoDate } from "@/components/DatePickerModal";
 import type { PaymentSchedule } from "@/features/company/types";
 import { employeeApi } from "@/features/employees/employeeApi";
 import type {
+    CompensationProfileItem,
     CompensationType,
     HalfDayPolicy,
     OvertimePolicy,
     WorkingDayPolicy,
 } from "@/features/wages/types";
-import { wagesApi } from "@/features/wages/wagesApi";
+import { formatCurrency, wagesApi } from "@/features/wages/wagesApi";
 import { ApiClientError } from "@/lib/httpClient";
-import { borderRadius, colors, shadows, spacing, typography } from "@/theme";
+import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
 
 const COMP_TYPE_OPTIONS: DropdownOption<CompensationType>[] = [
     {
@@ -75,14 +85,35 @@ const WORKING_DAY_OPTIONS: DropdownOption<WorkingDayPolicy>[] = [
     { value: "FIXED_WORKING_DAYS", label: "Custom Working Days (e.g. 26)" },
 ];
 
+function addDaysIso(isoDate: string, days: number): string {
+    const parts = isoDate.split("-").map(Number);
+    if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return getTodayIsoDate();
+    const dt = new Date(Date.UTC(parts[0]!, parts[1]! - 1, parts[2]! + days));
+    return dt.toISOString().slice(0, 10);
+}
+
+function getNextValidStartDate(existingStartDate: string): string {
+    const today = getTodayIsoDate();
+    const minNext = addDaysIso(existingStartDate, 1);
+    return minNext > today ? minNext : today;
+}
+
 export default function ConfigureCompensationScreen() {
     const portal = usePortal();
-    const params = useLocalSearchParams<{ employeeId?: string }>();
+    const params = useLocalSearchParams<{
+        employeeId?: string;
+        profileId?: string;
+        mode?: string;
+    }>();
     const queryClient = useQueryClient();
 
-    const [employeeId, setEmployeeId] = useState(
-        typeof params.employeeId === "string" ? params.employeeId : "",
-    );
+    const initialEmployeeId = typeof params.employeeId === "string" ? params.employeeId : "";
+    const initialMode: "edit" | "new_version" = params.mode === "edit" ? "edit" : "new_version";
+
+    const [employeeId, setEmployeeId] = useState(initialEmployeeId);
+    const [actionMode, setActionMode] = useState<"edit" | "new_version">(initialMode);
+    const [hydratedProfileKey, setHydratedProfileKey] = useState("");
+
     const [compensationType, setCompensationType] = useState<CompensationType>("DAILY");
     const [rate, setRate] = useState("700");
     const [effectiveStartDate, setEffectiveStartDate] = useState(getTodayIsoDate());
@@ -125,6 +156,79 @@ export default function ConfigureCompensationScreen() {
         }
     }, [employees, employeeId]);
 
+    const employeeCompQuery = useQuery({
+        queryKey: ["employee-compensation", employeeId],
+        queryFn: () => wagesApi.getEmployeeCompensation(employeeId),
+        enabled: Boolean(employeeId),
+    });
+
+    const currentProfile: CompensationProfileItem | null =
+        employeeCompQuery.data?.current_profile ?? null;
+    const canEditInPlace = Boolean(currentProfile?.can_edit_in_place);
+    const isEditingInPlace = actionMode === "edit" && canEditInPlace && currentProfile !== null;
+
+    // Pre-fill active profile values and compute smart non-overlapping start date
+    useEffect(() => {
+        if (!employeeId || employeeCompQuery.isLoading) return;
+        const targetKey = `${employeeId}:${currentProfile?.id ?? "none"}`;
+        if (hydratedProfileKey === targetKey) return;
+
+        setHydratedProfileKey(targetKey);
+        if (currentProfile) {
+            setCompensationType(currentProfile.compensation_type);
+            setRate(currentProfile.rate);
+            setPaymentFrequency(currentProfile.payment_frequency);
+            setStandardWorkHours(currentProfile.standard_work_hours);
+            setOvertimePolicy(currentProfile.overtime_policy);
+            setOvertimeMultiplier(currentProfile.overtime_multiplier);
+            setOvertimeHourlyRate(currentProfile.overtime_hourly_rate ?? "");
+            setHalfDayPolicy(currentProfile.half_day_policy);
+            setHalfDayRatio(currentProfile.half_day_ratio);
+            setHalfDayFixedAmount(currentProfile.half_day_fixed_amount ?? "");
+            setPayOnHoliday(currentProfile.pay_on_holiday);
+            setPayOnWeeklyOff(currentProfile.pay_on_weekly_off);
+            setPayOnLeave(currentProfile.pay_on_leave);
+            setDeductBreaks(currentProfile.deduct_breaks);
+            setWorkingDayPolicy(currentProfile.working_day_policy);
+            setMonthlyWorkingDays(String(currentProfile.monthly_working_days || 26));
+            setDeductUnpaidAbsence(currentProfile.deduct_unpaid_absence);
+            setNotes(currentProfile.notes ?? "");
+
+            if (initialMode === "edit" && currentProfile.can_edit_in_place) {
+                setActionMode("edit");
+                setEffectiveStartDate(currentProfile.effective_start_date);
+            } else {
+                setActionMode("new_version");
+                setEffectiveStartDate(getNextValidStartDate(currentProfile.effective_start_date));
+            }
+        } else {
+            const matchedEmp = employees.find((e) => e.id === employeeId);
+            setActionMode("new_version");
+            setEffectiveStartDate(getTodayIsoDate());
+            if (matchedEmp) {
+                setPaymentFrequency(matchedEmp.payment_schedule);
+            }
+        }
+    }, [
+        employeeId,
+        employeeCompQuery.isLoading,
+        currentProfile,
+        hydratedProfileKey,
+        initialMode,
+        employees,
+    ]);
+
+    function handleSwitchMode(nextMode: "edit" | "new_version") {
+        setFormError(null);
+        setActionMode(nextMode);
+        if (!currentProfile) return;
+        if (nextMode === "edit" && currentProfile.can_edit_in_place) {
+            setEffectiveStartDate(currentProfile.effective_start_date);
+        } else {
+            setEffectiveStartDate(getNextValidStartDate(currentProfile.effective_start_date));
+        }
+    }
+
     const saveMutation = useMutation({
         mutationFn: async () => {
             if (!employeeId) {
@@ -134,8 +238,7 @@ export default function ConfigureCompensationScreen() {
             if (!rate.trim() || Number.isNaN(parsedRate) || parsedRate <= 0) {
                 throw new Error("Enter a valid positive rate amount.");
             }
-            return wagesApi.createCompensation({
-                employee_id: employeeId,
+            const sharedFields = {
                 compensation_type: compensationType,
                 rate: parsedRate.toFixed(2),
                 effective_start_date: effectiveStartDate,
@@ -164,6 +267,14 @@ export default function ConfigureCompensationScreen() {
                         : 30,
                 deduct_unpaid_absence: deductUnpaidAbsence,
                 notes: notes.trim(),
+            };
+
+            if (isEditingInPlace && currentProfile) {
+                return wagesApi.updateCompensation(currentProfile.id, sharedFields);
+            }
+            return wagesApi.createCompensation({
+                employee_id: employeeId,
+                ...sharedFields,
             });
         },
         onSuccess: async () => {
@@ -223,8 +334,16 @@ export default function ConfigureCompensationScreen() {
                     showsVerticalScrollIndicator={false}
                 >
                     <AppHeader
-                        title="Configure Compensation"
-                        subtitle="Historical rates are closed automatically, never overwritten"
+                        title={
+                            isEditingInPlace
+                                ? "Edit Compensation Profile"
+                                : "Configure Compensation"
+                        }
+                        subtitle={
+                            isEditingInPlace
+                                ? "Update active profile details before wages are generated"
+                                : "Historical rates are closed automatically, never overwritten"
+                        }
                         showBack
                         onBackPress={() => router.back()}
                     />
@@ -262,9 +381,125 @@ export default function ConfigureCompensationScreen() {
                                     selectedEmployeeId={employeeId}
                                     onSelect={(emp) => {
                                         setEmployeeId(emp.id);
+                                        setHydratedProfileKey("");
+                                        setFormError(null);
                                         setPaymentFrequency(emp.payment_schedule);
                                     }}
                                 />
+
+                                {currentProfile ? (
+                                    <View
+                                        className="gap-2.5 p-3"
+                                        style={{
+                                            borderRadius: borderRadius.md,
+                                            backgroundColor: colors.primarySoft,
+                                            borderWidth: 1,
+                                            borderColor: "#DCD5FA",
+                                        }}
+                                    >
+                                        <View className="flex-row items-center gap-2">
+                                            <Ionicons
+                                                name="information-circle-outline"
+                                                size={iconSizes.sm}
+                                                color={colors.primaryDark}
+                                            />
+                                            <Text
+                                                className="flex-1"
+                                                style={[
+                                                    typography.caption,
+                                                    {
+                                                        color: colors.primaryDark,
+                                                        fontWeight: "700",
+                                                    },
+                                                ]}
+                                            >
+                                                Active: {currentProfile.compensation_type} ·{" "}
+                                                {formatCurrency(currentProfile.rate)} (from{" "}
+                                                {currentProfile.effective_start_date})
+                                            </Text>
+                                        </View>
+
+                                        {canEditInPlace ? (
+                                            <>
+                                                <View className="flex-row gap-2">
+                                                    <Pressable
+                                                        onPress={() => handleSwitchMode("edit")}
+                                                        className="flex-1 items-center py-2"
+                                                        style={{
+                                                            borderRadius: borderRadius.md,
+                                                            backgroundColor:
+                                                                actionMode === "edit"
+                                                                    ? colors.primary
+                                                                    : colors.surface,
+                                                        }}
+                                                    >
+                                                        <Text
+                                                            style={[
+                                                                typography.micro,
+                                                                {
+                                                                    color:
+                                                                        actionMode === "edit"
+                                                                            ? "#FFFFFF"
+                                                                            : colors.primaryDark,
+                                                                },
+                                                            ]}
+                                                        >
+                                                            Edit Active Profile
+                                                        </Text>
+                                                    </Pressable>
+                                                    <Pressable
+                                                        onPress={() =>
+                                                            handleSwitchMode("new_version")
+                                                        }
+                                                        className="flex-1 items-center py-2"
+                                                        style={{
+                                                            borderRadius: borderRadius.md,
+                                                            backgroundColor:
+                                                                actionMode === "new_version"
+                                                                    ? colors.primary
+                                                                    : colors.surface,
+                                                        }}
+                                                    >
+                                                        <Text
+                                                            style={[
+                                                                typography.micro,
+                                                                {
+                                                                    color:
+                                                                        actionMode === "new_version"
+                                                                            ? "#FFFFFF"
+                                                                            : colors.primaryDark,
+                                                                },
+                                                            ]}
+                                                        >
+                                                            New Effective Rate
+                                                        </Text>
+                                                    </Pressable>
+                                                </View>
+                                                <Text
+                                                    style={[
+                                                        typography.micro,
+                                                        { color: colors.textSecondary },
+                                                    ]}
+                                                >
+                                                    {actionMode === "edit"
+                                                        ? "No wages have been generated from this profile yet—edits update it directly."
+                                                        : "Creates a new effective-dated profile and closes the current one on the day before."}
+                                                </Text>
+                                            </>
+                                        ) : (
+                                            <Text
+                                                style={[
+                                                    typography.micro,
+                                                    { color: colors.textSecondary },
+                                                ]}
+                                            >
+                                                Wage entries already exist for this profile, so past
+                                                rates stay locked. Saving creates a new version from
+                                                the selected Effective Start Date.
+                                            </Text>
+                                        )}
+                                    </View>
+                                ) : null}
 
                                 <DropdownSelector
                                     label="Compensation Structure *"
@@ -529,7 +764,11 @@ export default function ConfigureCompensationScreen() {
                             ) : null}
 
                             <PrimaryButton
-                                label="Save Compensation Profile"
+                                label={
+                                    isEditingInPlace
+                                        ? "Update Active Profile"
+                                        : "Save New Compensation Profile"
+                                }
                                 icon="checkmark-circle-outline"
                                 loading={saveMutation.isPending}
                                 onPress={() => {

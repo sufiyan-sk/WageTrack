@@ -588,3 +588,175 @@ def test_compensation_and_wages_permissions_and_cross_company_isolation(wages_se
         ).status_code
         == 404
     )
+
+
+@pytest.mark.django_db
+def test_compensation_in_place_edit_allowed_only_before_wages_generated(wages_setup):
+    client = _auth_client("admin.a@example.com", "StrongPassword123!")
+    emp = wages_setup["emp_daily"]
+    branch = wages_setup["branch_a"]
+
+    created = client.post(
+        reverse("compensation:list-create"),
+        {
+            "employee_id": str(emp.id),
+            "compensation_type": "DAILY",
+            "rate": "700.00",
+            "effective_start_date": "2026-11-01",
+            "overtime_policy": "DISABLED",
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    profile_id = created.json()["id"]
+    assert created.json()["can_edit_in_place"] is True
+
+    # Typo correction succeeds while no wage ledger entries depend on this profile
+    patched = client.patch(
+        reverse("compensation:detail", kwargs={"profile_id": profile_id}),
+        {"rate": "750.00", "notes": "Fixed initial rate typo"},
+        format="json",
+    )
+    assert patched.status_code == 200
+    assert patched.json()["rate"] == "750.00"
+    assert patched.json()["notes"] == "Fixed initial rate typo"
+    assert patched.json()["can_edit_in_place"] is True
+
+    # Generate a daily wage entry from this profile
+    att = client.post(
+        reverse("attendance:manual-create"),
+        {
+            "employee_id": str(emp.id),
+            "branch_id": str(branch.id),
+            "attendance_date": "2026-11-02",
+            "status": "PRESENT",
+            "check_in_time": "09:00",
+            "check_out_time": "17:00",
+        },
+        format="json",
+    )
+    assert att.status_code == 201
+    gen = client.post(
+        reverse("wages:generate"),
+        {"employee_id": str(emp.id), "attendance_date": "2026-11-02"},
+        format="json",
+    )
+    assert gen.status_code == 201
+
+    detail_after = client.get(
+        reverse("compensation:detail", kwargs={"profile_id": profile_id})
+    )
+    assert detail_after.status_code == 200
+    assert detail_after.json()["can_edit_in_place"] is False
+
+    # In-place edit is now blocked (409) once wages exist
+    blocked = client.patch(
+        reverse("compensation:detail", kwargs={"profile_id": profile_id}),
+        {"rate": "900.00"},
+        format="json",
+    )
+    assert blocked.status_code == 409
+
+    # Permissions & cross-company checks
+    emp_client = _auth_client("worker.a@example.com", "StrongPassword123!")
+    assert (
+        emp_client.patch(
+            reverse("compensation:detail", kwargs={"profile_id": profile_id}),
+            {"rate": "900.00"},
+            format="json",
+        ).status_code
+        == 403
+    )
+    admin_b_client = _auth_client("admin.b@example.com", "StrongPassword123!")
+    assert (
+        admin_b_client.patch(
+            reverse("compensation:detail", kwargs={"profile_id": profile_id}),
+            {"rate": "900.00"},
+            format="json",
+        ).status_code
+        == 404
+    )
+
+
+@pytest.mark.django_db
+def test_monthly_wage_recalculates_when_not_marked_changes_to_absent(wages_setup):
+    client = _auth_client("admin.a@example.com", "StrongPassword123!")
+    emp = wages_setup["emp_monthly"]
+    branch = wages_setup["branch_a"]
+
+    # Configure ₹26,000 / month over 26 working days => ₹1,000/day deduction per ABSENT day
+    comp = client.post(
+        reverse("compensation:list-create"),
+        {
+            "employee_id": str(emp.id),
+            "compensation_type": "MONTHLY",
+            "rate": "26000.00",
+            "effective_start_date": "2026-11-01",
+            "working_day_policy": "FIXED_WORKING_DAYS",
+            "monthly_working_days": 26,
+            "deduct_unpaid_absence": True,
+        },
+        format="json",
+    )
+    assert comp.status_code == 201
+
+    # Explicit NOT_MARKED record on Nov 5; Nov 6 has no attendance row at all (unmarked)
+    not_marked_resp = client.post(
+        reverse("attendance:manual-create"),
+        {
+            "employee_id": str(emp.id),
+            "branch_id": str(branch.id),
+            "attendance_date": "2026-11-05",
+            "status": AttendanceStatusChoices.NOT_MARKED,
+        },
+        format="json",
+    )
+    assert not_marked_resp.status_code == 201
+    not_marked_id = not_marked_resp.json()["id"]
+
+    # Generate November monthly salary before those days are marked ABSENT
+    gen = client.post(
+        reverse("wages:generate"),
+        {"employee_id": str(emp.id), "month": "2026-11"},
+        format="json",
+    )
+    assert gen.status_code == 201
+    assert gen.json()["results"][0]["final_amount"] == "26000.00"
+
+    # 1. Change explicit NOT_MARKED record to ABSENT via correction -> -₹1,000 adjustment
+    corr = client.patch(
+        reverse("attendance:detail", kwargs={"attendance_id": not_marked_id}),
+        {
+            "status": AttendanceStatusChoices.ABSENT,
+            "reason": "Confirmed absent after payroll run",
+        },
+        format="json",
+    )
+    assert corr.status_code == 200
+
+    # 2. Mark previously unmarked Nov 6 as ABSENT via manual create -> -₹1,000 adjustment
+    absent_new = client.post(
+        reverse("attendance:manual-create"),
+        {
+            "employee_id": str(emp.id),
+            "branch_id": str(branch.id),
+            "attendance_date": "2026-11-06",
+            "status": AttendanceStatusChoices.ABSENT,
+            "notes": "Marked absent afterwards",
+        },
+        format="json",
+    )
+    assert absent_new.status_code == 201
+
+    # Net earned must now reflect 2 absent days deducted: 26,000 - 2,000 = 24,000.00
+    emp_wages = client.get(reverse("employees:wage-summary", kwargs={"employee_id": emp.id}))
+    assert emp_wages.status_code == 200
+    assert emp_wages.json()["summary"]["net_earned"] == "24000.00"
+    assert (
+        WageLedgerEntry.objects.filter(
+            employee=emp,
+            wage_type=WageTypeChoices.ATTENDANCE_ADJUSTMENT,
+            direction="DEBIT",
+        ).count()
+        == 2
+    )

@@ -11,6 +11,7 @@ import type {
     GenerateWagesPayload,
     GenerateWagesResponse,
     OutstandingWagesResponse,
+    UpdateCompensationPayload,
     WageLedgerEntryItem,
     WageLedgerListResponse,
     WageType,
@@ -66,6 +67,23 @@ export const wagesApi = {
             method: "POST",
             body: payload,
         });
+    },
+
+    getCompensationProfile(profileId: string): Promise<CompensationProfileItem> {
+        return apiRequestWithRefresh<CompensationProfileItem>(`/api/v1/compensation/${profileId}/`);
+    },
+
+    updateCompensation(
+        profileId: string,
+        payload: UpdateCompensationPayload,
+    ): Promise<CompensationProfileItem> {
+        return apiRequestWithRefresh<CompensationProfileItem>(
+            `/api/v1/compensation/${profileId}/`,
+            {
+                method: "PATCH",
+                body: payload,
+            },
+        );
     },
 
     getEmployeeCompensation(employeeId: string): Promise<EmployeeCompensationResponse> {

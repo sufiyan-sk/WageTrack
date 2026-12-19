@@ -272,6 +272,7 @@ def _recalculate_from_events(*, company: Company, record: AttendanceRecord) -> N
 
 
 @transaction.atomic
+@transaction.atomic
 def mark_manual_attendance(
     *,
     company: Company,
@@ -406,6 +407,18 @@ def mark_manual_attendance(
         metadata={"status": status_value, "break_minutes": break_minutes},
         recorded_by=actor,
     )
+
+    if status_value != AttendanceStatusChoices.NOT_MARKED:
+        from apps.wages.services import recalculate_wages_for_attendance_correction
+
+        recalculate_wages_for_attendance_correction(
+            company=company,
+            attendance_record=record,
+            actor=actor,
+            actor_role=actor_role,
+            reason=record.notes or f"Marked {status_value}",
+            request=request,
+        )
 
     record_audit_event(
         action="ATTENDANCE_MARKED_MANUAL",
@@ -567,6 +580,19 @@ def bulk_mark_attendance(
             recorded_by=actor,
         )
         created_records.append(record)
+
+    from apps.wages.services import recalculate_wages_for_attendance_correction
+
+    for rec in created_records:
+        if rec.status != AttendanceStatusChoices.NOT_MARKED:
+            recalculate_wages_for_attendance_correction(
+                company=company,
+                attendance_record=rec,
+                actor=actor,
+                actor_role=actor_role,
+                reason=rec.notes or f"Bulk marked {rec.status}",
+                request=request,
+            )
 
     record_audit_event(
         action="ATTENDANCE_BULK_MARKED",

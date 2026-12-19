@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from rest_framework import status as drf_status
 from rest_framework.exceptions import APIException, NotFound, ValidationError
 
@@ -47,10 +47,27 @@ class DuplicateWageGenerationError(APIException):
     default_code = "DUPLICATE_WAGE_GENERATION"
 
 
+class ConflictCompensationError(APIException):
+    status_code = drf_status.HTTP_409_CONFLICT
+    default_detail = (
+        "This compensation profile cannot be modified in place. "
+        "Create a new effective-dated profile instead."
+    )
+    default_code = "COMPENSATION_PROFILE_IMMUTABLE"
+
+
 def _local_today(company: Company) -> date:
     from apps.attendance.services import local_today_for_company
 
     return local_today_for_company(company)
+
+
+def _with_wage_entry_flag(qs: QuerySet[CompensationProfile]) -> QuerySet[CompensationProfile]:
+    return qs.annotate(
+        _has_wage_entries=Exists(
+            WageLedgerEntry.objects.filter(compensation_profile_id=OuterRef("pk"))
+        )
+    )
 
 
 def resolve_compensation_profile(
@@ -60,13 +77,14 @@ def resolve_compensation_profile(
     target_date: date,
 ) -> CompensationProfile | None:
     return (
-        CompensationProfile.objects.filter(
-            company=company,
-            employee_id=employee_id,
-            is_active=True,
-            effective_start_date__lte=target_date,
+        _with_wage_entry_flag(
+            CompensationProfile.objects.filter(
+                company=company,
+                employee_id=employee_id,
+                is_active=True,
+                effective_start_date__lte=target_date,
+            ).filter(Q(effective_end_date__isnull=True) | Q(effective_end_date__gte=target_date))
         )
-        .filter(Q(effective_end_date__isnull=True) | Q(effective_end_date__gte=target_date))
         .order_by("-effective_start_date", "-created_at")
         .first()
     )
@@ -79,11 +97,13 @@ def list_compensation_profiles(
     compensation_type: str = "",
     active_only: bool = False,
 ) -> QuerySet[CompensationProfile]:
-    qs = CompensationProfile.objects.select_related(
-        "employee",
-        "employee__primary_branch",
-        "created_by",
-    ).filter(company=company, is_active=True)
+    qs = _with_wage_entry_flag(
+        CompensationProfile.objects.select_related(
+            "employee",
+            "employee__primary_branch",
+            "created_by",
+        ).filter(company=company, is_active=True)
+    )
 
     if employee_id is not None:
         qs = qs.filter(employee_id=employee_id)
@@ -105,11 +125,13 @@ def get_employee_compensation_overview(
     employee = get_company_employee(company=company, employee_id=employee_id)
     today = _local_today(company)
     profiles = list(
-        CompensationProfile.objects.select_related(
-            "employee",
-            "employee__primary_branch",
-            "created_by",
-        ).filter(company=company, employee=employee, is_active=True)
+        _with_wage_entry_flag(
+            CompensationProfile.objects.select_related(
+                "employee",
+                "employee__primary_branch",
+                "created_by",
+            ).filter(company=company, employee=employee, is_active=True)
+        )
     )
     current = resolve_compensation_profile(
         company=company,
@@ -121,6 +143,64 @@ def get_employee_compensation_overview(
         "current_profile": current,
         "profiles": profiles,
     }
+
+
+def get_compensation_profile(*, company: Company, profile_id: UUID) -> CompensationProfile:
+    profile = (
+        _with_wage_entry_flag(
+            CompensationProfile.objects.select_related(
+                "employee",
+                "employee__primary_branch",
+                "created_by",
+            ).filter(company=company, id=profile_id, is_active=True)
+        )
+        .first()
+    )
+    if profile is None:
+        raise NotFound("Compensation profile not found in this company.")
+    return profile
+
+
+def _resolve_attendance_policy(
+    *, company: Company, policy_id: UUID | None
+) -> AttendancePolicy | None:
+    if policy_id is not None:
+        policy_obj = AttendancePolicy.objects.filter(company=company, id=policy_id).first()
+        if policy_obj is None:
+            raise ValidationError(
+                {
+                    "applicable_attendance_policy_id": [
+                        "Selected attendance policy does not belong to this company."
+                    ]
+                }
+            )
+        return policy_obj
+    return AttendancePolicy.objects.filter(company=company).first()
+
+
+def _validate_merged_compensation_rules(
+    *,
+    overtime_policy: str,
+    overtime_hourly_rate: Decimal | None,
+    half_day_policy: str,
+    half_day_fixed_amount: Decimal | None,
+) -> None:
+    if overtime_policy == "FIXED_HOURLY" and overtime_hourly_rate is None:
+        raise ValidationError(
+            {
+                "overtime_hourly_rate": [
+                    "Overtime hourly rate is required when overtime policy is FIXED_HOURLY."
+                ]
+            }
+        )
+    if half_day_policy == "FIXED_AMOUNT" and half_day_fixed_amount is None:
+        raise ValidationError(
+            {
+                "half_day_fixed_amount": [
+                    "Fixed half-day amount is required when half-day policy is FIXED_AMOUNT."
+                ]
+            }
+        )
 
 
 @transaction.atomic
@@ -144,20 +224,10 @@ def create_compensation_profile(
     start_date: date = data["effective_start_date"]
     end_date: date | None = data.get("effective_end_date")
 
-    policy_id = data.get("applicable_attendance_policy_id")
-    policy_obj: AttendancePolicy | None = None
-    if policy_id is not None:
-        policy_obj = AttendancePolicy.objects.filter(company=company, id=policy_id).first()
-        if policy_obj is None:
-            raise ValidationError(
-                {
-                    "applicable_attendance_policy_id": [
-                        "Selected attendance policy does not belong to this company."
-                    ]
-                }
-            )
-    else:
-        policy_obj = AttendancePolicy.objects.filter(company=company).first()
+    policy_obj = _resolve_attendance_policy(
+        company=company,
+        policy_id=data.get("applicable_attendance_policy_id"),
+    )
 
     existing_profiles = list(
         CompensationProfile.objects.select_for_update()
@@ -244,11 +314,161 @@ def create_compensation_profile(
         },
         request=request,
     )
-    return CompensationProfile.objects.select_related(
-        "employee",
-        "employee__primary_branch",
-        "created_by",
-    ).get(id=profile.id)
+    return get_compensation_profile(company=company, profile_id=profile.id)
+
+
+@transaction.atomic
+def update_compensation_profile(
+    *,
+    company: Company,
+    profile_id: UUID,
+    actor: User,
+    actor_role: str,
+    data: dict[str, Any],
+    request: Any | None = None,
+) -> CompensationProfile:
+    """Safely update an active profile in place only if no wage entries depend on it."""
+    profile = (
+        CompensationProfile.objects.select_for_update(of=("self",))
+        .select_related("employee", "employee__primary_branch", "created_by")
+        .filter(company=company, id=profile_id, is_active=True)
+        .first()
+    )
+    if profile is None:
+        raise NotFound("Compensation profile not found in this company.")
+
+    employee = (
+        EmployeeProfile.objects.select_for_update()
+        .filter(company=company, id=profile.employee_id)
+        .first()
+    )
+    assert employee is not None
+
+    if profile.effective_end_date is not None:
+        raise ConflictCompensationError(
+            "Closed historical compensation profiles cannot be edited. "
+            "Create a new effective-dated profile instead."
+        )
+
+    if WageLedgerEntry.objects.filter(compensation_profile=profile).exists():
+        raise ConflictCompensationError(
+            "Cannot edit this compensation profile in place because wage entries have already "
+            "been generated from it. Create a new effective-dated profile instead."
+        )
+
+    new_start_date: date = data.get("effective_start_date", profile.effective_start_date)
+    if new_start_date != profile.effective_start_date:
+        overlapping = (
+            CompensationProfile.objects.select_for_update()
+            .filter(company=company, employee=employee, is_active=True)
+            .exclude(id=profile.id)
+            .filter(
+                Q(effective_end_date__isnull=True) | Q(effective_end_date__gte=new_start_date)
+            )
+            .order_by("-effective_start_date")
+            .first()
+        )
+        if overlapping is not None:
+            raise ValidationError(
+                {
+                    "effective_start_date": [
+                        f"Overlaps existing compensation profile effective from "
+                        f"{overlapping.effective_start_date}"
+                        + (
+                            f" to {overlapping.effective_end_date}"
+                            if overlapping.effective_end_date
+                            else " onwards"
+                        )
+                        + "."
+                    ]
+                }
+            )
+
+    merged_ot_policy = data.get("overtime_policy", profile.overtime_policy)
+    merged_ot_rate = data.get("overtime_hourly_rate", profile.overtime_hourly_rate)
+    merged_hd_policy = data.get("half_day_policy", profile.half_day_policy)
+    merged_hd_amount = data.get("half_day_fixed_amount", profile.half_day_fixed_amount)
+    _validate_merged_compensation_rules(
+        overtime_policy=merged_ot_policy,
+        overtime_hourly_rate=merged_ot_rate,
+        half_day_policy=merged_hd_policy,
+        half_day_fixed_amount=merged_hd_amount,
+    )
+
+    before_state = {
+        "compensation_type": profile.compensation_type,
+        "rate": str(profile.rate),
+        "effective_start_date": str(profile.effective_start_date),
+        "payment_frequency": profile.payment_frequency,
+        "overtime_policy": profile.overtime_policy,
+        "half_day_policy": profile.half_day_policy,
+    }
+
+    updatable_fields = [
+        "compensation_type",
+        "rate",
+        "effective_start_date",
+        "payment_frequency",
+        "standard_work_hours",
+        "overtime_policy",
+        "overtime_multiplier",
+        "overtime_hourly_rate",
+        "half_day_policy",
+        "half_day_ratio",
+        "half_day_fixed_amount",
+        "pay_on_holiday",
+        "pay_on_weekly_off",
+        "pay_on_leave",
+        "deduct_breaks",
+        "working_day_policy",
+        "monthly_working_days",
+        "deduct_unpaid_absence",
+    ]
+    changed_fields: list[str] = []
+    for field_name in updatable_fields:
+        if field_name in data:
+            setattr(profile, field_name, data[field_name])
+            changed_fields.append(field_name)
+
+    if "notes" in data:
+        profile.notes = str(data["notes"]).strip()
+        changed_fields.append("notes")
+
+    if "applicable_attendance_policy_id" in data:
+        policy_id = data["applicable_attendance_policy_id"]
+        profile.applicable_attendance_policy = (
+            _resolve_attendance_policy(company=company, policy_id=policy_id)
+            if policy_id is not None
+            else None
+        )
+        changed_fields.append("applicable_attendance_policy")
+
+    if changed_fields:
+        profile.save(update_fields=[*changed_fields, "updated_at"])
+
+    if employee.payment_schedule != profile.payment_frequency:
+        employee.payment_schedule = profile.payment_frequency
+        employee.save(update_fields=["payment_schedule", "updated_at"])
+
+    record_audit_event(
+        action="COMPENSATION_PROFILE_UPDATED",
+        entity_type="CompensationProfile",
+        entity_id=profile.id,
+        company=company,
+        actor=actor,
+        actor_role=actor_role,
+        before_state=before_state,
+        after_state={
+            "compensation_type": profile.compensation_type,
+            "rate": str(profile.rate),
+            "effective_start_date": str(profile.effective_start_date),
+            "payment_frequency": profile.payment_frequency,
+            "overtime_policy": profile.overtime_policy,
+            "half_day_policy": profile.half_day_policy,
+        },
+        request=request,
+    )
+    return get_compensation_profile(company=company, profile_id=profile.id)
 
 
 def _create_component_entry(

@@ -47,6 +47,7 @@ export interface CompensationProfileItem {
     applicable_attendance_policy_id: string | null;
     notes: string;
     is_active: boolean;
+    can_edit_in_place: boolean;
     created_by_name: string | null;
     created_at: string;
     updated_at: string;
@@ -75,6 +76,8 @@ export interface CreateCompensationPayload {
     deduct_unpaid_absence?: boolean;
     notes?: string;
 }
+
+export type UpdateCompensationPayload = Omit<Partial<CreateCompensationPayload>, "employee_id">;
 
 export interface CompensationListResponse {
     count: number;
