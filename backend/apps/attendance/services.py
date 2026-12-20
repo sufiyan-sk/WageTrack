@@ -409,9 +409,9 @@ def mark_manual_attendance(
     )
 
     if status_value != AttendanceStatusChoices.NOT_MARKED:
-        from apps.wages.services import recalculate_wages_for_attendance_correction
+        from apps.payroll.services import handle_attendance_change_for_payroll
 
-        recalculate_wages_for_attendance_correction(
+        handle_attendance_change_for_payroll(
             company=company,
             attendance_record=record,
             actor=actor,
@@ -581,11 +581,11 @@ def bulk_mark_attendance(
         )
         created_records.append(record)
 
-    from apps.wages.services import recalculate_wages_for_attendance_correction
+    from apps.payroll.services import handle_attendance_change_for_payroll
 
     for rec in created_records:
         if rec.status != AttendanceStatusChoices.NOT_MARKED:
-            recalculate_wages_for_attendance_correction(
+            handle_attendance_change_for_payroll(
                 company=company,
                 attendance_record=rec,
                 actor=actor,
@@ -790,9 +790,9 @@ def correct_attendance_record(
     record.updated_by = actor
     record.save()
 
-    from apps.wages.services import recalculate_wages_for_attendance_correction
+    from apps.payroll.services import handle_attendance_change_for_payroll
 
-    wage_adjustments = recalculate_wages_for_attendance_correction(
+    wage_adjustments = handle_attendance_change_for_payroll(
         company=company,
         attendance_record=record,
         actor=actor,

@@ -3,10 +3,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useState } from "react";
-import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 import { employeeApi } from "@/features/employees/employeeApi";
 import type { EmploymentStatus } from "@/features/employees/types";
+import {
+    financialApi,
+    PAYMENT_METHOD_LABELS,
+    RECOVERY_STATUS_LABELS,
+} from "@/features/financial/financialApi";
+import { formatCurrency } from "@/features/wages/wagesApi";
 import { ApiClientError } from "@/lib/httpClient";
 import { borderRadius, colors, gradients, iconSizes, shadows, spacing, typography } from "@/theme";
 
@@ -64,6 +70,17 @@ export function EmployeeProfileView({ employeeId }: EmployeeProfileViewProps) {
         enabled: Boolean(employeeId),
     });
 
+    const {
+        data: financialSummary,
+        isLoading: isFinancialLoading,
+        isRefetching: isFinancialRefetching,
+        refetch: refetchFinancial,
+    } = useQuery({
+        queryKey: ["financial", "employee-summary", employeeId],
+        queryFn: () => financialApi.getEmployeeSummary(employeeId),
+        enabled: Boolean(employeeId),
+    });
+
     const statusMutation = useMutation({
         mutationFn: (nextStatus: EmploymentStatus) =>
             employeeApi.updateEmployeeStatus(employeeId, {
@@ -77,6 +94,7 @@ export function EmployeeProfileView({ employeeId }: EmployeeProfileViewProps) {
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ["employees"] }),
                 queryClient.invalidateQueries({ queryKey: ["company"] }),
+                queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] }),
             ]);
         },
         onError: (err) => {
@@ -134,8 +152,11 @@ export function EmployeeProfileView({ employeeId }: EmployeeProfileViewProps) {
             showsVerticalScrollIndicator={false}
             refreshControl={
                 <RefreshControl
-                    refreshing={isRefetching}
-                    onRefresh={() => void refetch()}
+                    refreshing={isRefetching || isFinancialRefetching}
+                    onRefresh={() => {
+                        void refetch();
+                        void refetchFinancial();
+                    }}
                     tintColor={colors.primary}
                 />
             }
@@ -148,11 +169,11 @@ export function EmployeeProfileView({ employeeId }: EmployeeProfileViewProps) {
                 actions={[
                     {
                         icon: "wallet-outline",
-                        accessibilityLabel: "Employee wage profile",
+                        accessibilityLabel: "Configure pay rate",
                         onPress: () =>
                             router.push({
-                                pathname: "/employees/[id]/wages",
-                                params: { id: employee.id },
+                                pathname: "/compensation/configure",
+                                params: { employeeId: employee.id },
                             }),
                     },
                     {
@@ -280,33 +301,316 @@ export function EmployeeProfileView({ employeeId }: EmployeeProfileViewProps) {
                 </LinearGradient>
             </View>
 
-            {/* Quick Financial & Attendance Shortcuts */}
-            <View className="mt-4 flex-row gap-2.5">
-                <View className="flex-1">
-                    <SecondaryButton
-                        label="Wage Profile"
-                        icon="wallet-outline"
+            {/* Money Summary & Direct Financial Actions */}
+            <View
+                className="mt-4 gap-3 p-4"
+                style={[
+                    shadows.card,
+                    {
+                        backgroundColor: colors.surface,
+                        borderRadius: borderRadius.lg,
+                        borderWidth: 1,
+                        borderColor: colors.borderSubtle,
+                    },
+                ]}
+            >
+                <View className="flex-row items-center justify-between gap-2">
+                    <View className="flex-1">
+                        <Text style={[typography.sectionTitle, { color: colors.textMain }]}>
+                            Money Summary
+                        </Text>
+                        <Text
+                            style={[
+                                typography.caption,
+                                { color: colors.textSecondary, marginTop: 2 },
+                            ]}
+                        >
+                            {financialSummary?.active_compensation
+                                ? `Pay Rate: ${formatCurrency(financialSummary.active_compensation.rate, financialSummary.currency_code)} / ${financialSummary.active_compensation.compensation_type}`
+                                : "Pay rate not configured yet"}
+                        </Text>
+                    </View>
+                    <TouchableOpacity
+                        activeOpacity={0.8}
                         onPress={() =>
                             router.push({
-                                pathname: "/employees/[id]/wages",
-                                params: { id: employee.id },
+                                pathname: "/compensation/configure",
+                                params: { employeeId: employee.id },
                             })
                         }
-                    />
+                        className="flex-row items-center gap-1 px-3 py-1.5"
+                        style={{
+                            borderRadius: borderRadius.pill,
+                            backgroundColor: colors.primarySoft,
+                        }}
+                    >
+                        <Ionicons
+                            name="settings-outline"
+                            size={iconSizes.xs}
+                            color={colors.primary}
+                        />
+                        <Text style={[typography.micro, { color: colors.primary }]}>
+                            {financialSummary?.active_compensation ? "Edit Rate" : "Set Rate"}
+                        </Text>
+                    </TouchableOpacity>
                 </View>
-                <View className="flex-1">
-                    <PrimaryButton
-                        label="Pay / History"
-                        icon="card-outline"
-                        onPress={() =>
-                            router.push({
-                                pathname: "/employees/[id]/payments",
-                                params: { id: employee.id },
-                            })
-                        }
-                    />
-                </View>
+
+                {isFinancialLoading ? (
+                    <LoadingState count={2} />
+                ) : financialSummary ? (
+                    <>
+                        <View className="flex-row flex-wrap gap-2">
+                            {[
+                                {
+                                    label: "Total Advances",
+                                    value: formatCurrency(
+                                        financialSummary.money_summary.total_advances,
+                                        financialSummary.currency_code,
+                                    ),
+                                    color: colors.textMain,
+                                    bg: colors.background,
+                                },
+                                {
+                                    label: "Total Recovered",
+                                    value: formatCurrency(
+                                        financialSummary.money_summary.total_recovered,
+                                        financialSummary.currency_code,
+                                    ),
+                                    color: colors.success,
+                                    bg: colors.successSoft,
+                                },
+                                {
+                                    label: "Remaining Advance",
+                                    value: formatCurrency(
+                                        financialSummary.money_summary.remaining_advance,
+                                        financialSummary.currency_code,
+                                    ),
+                                    color:
+                                        Number(financialSummary.money_summary.remaining_advance) > 0
+                                            ? colors.warning
+                                            : colors.textMain,
+                                    bg:
+                                        Number(financialSummary.money_summary.remaining_advance) > 0
+                                            ? colors.warningSoft
+                                            : colors.background,
+                                },
+                                {
+                                    label: "Total Bonuses",
+                                    value: formatCurrency(
+                                        financialSummary.money_summary.total_bonuses,
+                                        financialSummary.currency_code,
+                                    ),
+                                    color: colors.success,
+                                    bg: colors.background,
+                                },
+                                {
+                                    label: "Salary Paid",
+                                    value: formatCurrency(
+                                        financialSummary.money_summary.salary_paid,
+                                        financialSummary.currency_code,
+                                    ),
+                                    color: colors.textMain,
+                                    bg: colors.background,
+                                },
+                                {
+                                    label: "Salary Payable",
+                                    value: formatCurrency(
+                                        financialSummary.money_summary.salary_payable,
+                                        financialSummary.currency_code,
+                                    ),
+                                    color: colors.primary,
+                                    bg: colors.primarySoft,
+                                },
+                            ].map((item) => (
+                                <View
+                                    key={item.label}
+                                    style={{
+                                        width: "48.5%",
+                                        backgroundColor: item.bg,
+                                        borderRadius: borderRadius.md,
+                                        padding: 10,
+                                    }}
+                                >
+                                    <Text
+                                        style={[typography.micro, { color: colors.textSecondary }]}
+                                    >
+                                        {item.label}
+                                    </Text>
+                                    <Text
+                                        style={[
+                                            typography.cardTitle,
+                                            { color: item.color, marginTop: 2 },
+                                        ]}
+                                    >
+                                        {item.value}
+                                    </Text>
+                                </View>
+                            ))}
+                        </View>
+
+                        <View className="flex-row gap-2.5 pt-1">
+                            <View className="flex-1">
+                                <SecondaryButton
+                                    label="Advance / Bonus"
+                                    icon="gift-outline"
+                                    onPress={() =>
+                                        router.push({
+                                            pathname: "/payments",
+                                            params: { section: "actions", employeeId: employee.id },
+                                        })
+                                    }
+                                />
+                            </View>
+                            <View className="flex-1">
+                                <PrimaryButton
+                                    label="Pay Salary"
+                                    icon="card-outline"
+                                    onPress={() =>
+                                        router.push({
+                                            pathname: "/payments",
+                                            params: {
+                                                section: "payments",
+                                                employeeId: employee.id,
+                                            },
+                                        })
+                                    }
+                                />
+                            </View>
+                        </View>
+                    </>
+                ) : (
+                    <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                        Financial summary unavailable.
+                    </Text>
+                )}
             </View>
+
+            {/* Inline Financial History */}
+            {financialSummary &&
+            (financialSummary.recent_transactions.length > 0 ||
+                financialSummary.recent_payments.length > 0) ? (
+                <View
+                    className="mt-4 gap-3 p-4"
+                    style={[
+                        shadows.card,
+                        {
+                            backgroundColor: colors.surface,
+                            borderRadius: borderRadius.lg,
+                            borderWidth: 1,
+                            borderColor: colors.borderSubtle,
+                        },
+                    ]}
+                >
+                    <View className="flex-row items-center justify-between">
+                        <Text style={[typography.sectionTitle, { color: colors.textMain }]}>
+                            Financial History
+                        </Text>
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() =>
+                                router.push({
+                                    pathname: "/payments",
+                                    params: { section: "history", employeeId: employee.id },
+                                })
+                            }
+                        >
+                            <Text style={[typography.caption, { color: colors.primary }]}>
+                                Full History ›
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+
+                    {financialSummary.recent_transactions.slice(0, 4).map((tx) => {
+                        const isAdvance = tx.transaction_type === "ADVANCE";
+                        return (
+                            <View
+                                key={tx.id}
+                                className="flex-row items-center justify-between gap-2 py-2"
+                                style={{
+                                    borderTopWidth: 1,
+                                    borderTopColor: colors.borderSubtle,
+                                }}
+                            >
+                                <View className="flex-1">
+                                    <View className="flex-row items-center gap-1.5">
+                                        <StatusBadge
+                                            label={isAdvance ? "Advance" : "Bonus"}
+                                            tone={isAdvance ? "warning" : "success"}
+                                        />
+                                        <Text
+                                            numberOfLines={1}
+                                            style={[
+                                                typography.caption,
+                                                { color: colors.textMain, flexShrink: 1 },
+                                            ]}
+                                        >
+                                            {tx.reason}
+                                        </Text>
+                                    </View>
+                                    <Text
+                                        style={[
+                                            typography.micro,
+                                            { color: colors.textSecondary, marginTop: 3 },
+                                        ]}
+                                    >
+                                        {tx.transaction_date} ·{" "}
+                                        {RECOVERY_STATUS_LABELS[tx.recovery_status] ??
+                                            tx.recovery_status}
+                                    </Text>
+                                </View>
+                                <Text
+                                    style={[
+                                        typography.cardTitle,
+                                        { color: isAdvance ? colors.warning : colors.success },
+                                    ]}
+                                >
+                                    {formatCurrency(tx.amount, financialSummary.currency_code)}
+                                </Text>
+                            </View>
+                        );
+                    })}
+
+                    {financialSummary.recent_payments.slice(0, 3).map((pmt) => (
+                        <View
+                            key={pmt.id}
+                            className="flex-row items-center justify-between gap-2 py-2"
+                            style={{
+                                borderTopWidth: 1,
+                                borderTopColor: colors.borderSubtle,
+                            }}
+                        >
+                            <View className="flex-1">
+                                <View className="flex-row items-center gap-1.5">
+                                    <StatusBadge label="Salary Paid" tone="primary" />
+                                    <Text
+                                        numberOfLines={1}
+                                        style={[
+                                            typography.caption,
+                                            { color: colors.textMain, flexShrink: 1 },
+                                        ]}
+                                    >
+                                        {pmt.period_label}
+                                    </Text>
+                                </View>
+                                <Text
+                                    style={[
+                                        typography.micro,
+                                        { color: colors.textSecondary, marginTop: 3 },
+                                    ]}
+                                >
+                                    {pmt.payment_date} ·{" "}
+                                    {PAYMENT_METHOD_LABELS[pmt.payment_method] ??
+                                        pmt.payment_method}{" "}
+                                    · {pmt.receipt_number}
+                                </Text>
+                            </View>
+                            <Text style={[typography.cardTitle, { color: colors.primary }]}>
+                                {formatCurrency(pmt.amount, financialSummary.currency_code)}
+                            </Text>
+                        </View>
+                    ))}
+                </View>
+            ) : null}
 
             {actionError ? (
                 <View

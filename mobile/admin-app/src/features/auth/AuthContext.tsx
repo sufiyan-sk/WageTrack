@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
+import { ApiClientError, setOnSessionExpired } from "@/lib/httpClient";
 import { queryClient } from "@/lib/queryClient";
 
 import { authApi } from "./authApi";
@@ -12,16 +13,23 @@ import type {
 } from "./types";
 
 export type AuthGateStatus =
-    "loading" | "unauthenticated" | "onboarding" | "needs_company_selection" | "authenticated";
+    | "loading"
+    | "connection_error"
+    | "unauthenticated"
+    | "onboarding"
+    | "needs_company_selection"
+    | "authenticated";
 
 interface AuthContextValue {
     status: AuthGateStatus;
+    bootstrapError: string | null;
     user: AuthUserProfile | null;
     memberships: CompanyMembershipSummary[];
     activeCompanyId: string | null;
     onboardingToken: string | null;
     onboardingStatus: OnboardingStatusResponse | null;
     justCompletedOnboarding: boolean;
+    retryBootstrap: () => Promise<void>;
     loginWithPassword: (email: string, password: string) => Promise<LoginResponse>;
     selectCompany: (companyId: string) => Promise<void>;
     startOnboardingSession: (token: string) => Promise<OnboardingStatusResponse>;
@@ -36,6 +44,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
     const [status, setStatus] = useState<AuthGateStatus>("loading");
+    const [bootstrapError, setBootstrapError] = useState<string | null>(null);
     const [user, setUser] = useState<AuthUserProfile | null>(null);
     const [memberships, setMemberships] = useState<CompanyMembershipSummary[]>([]);
     const [activeCompanyId, setActiveCompanyId] = useState<string | null>(null);
@@ -43,46 +52,83 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [onboardingStatus, setOnboardingStatus] = useState<OnboardingStatusResponse | null>(null);
     const [justCompletedOnboarding, setJustCompletedOnboarding] = useState(false);
 
-    useEffect(() => {
-        let mounted = true;
-        async function bootstrap() {
-            try {
-                const stored = await tokenStorage.getTokens();
-                if (stored.access) {
-                    const me = await authApi.getMe();
-                    if (!mounted) return;
-                    setUser(me);
-                    setActiveCompanyId(stored.companyId ?? me.company?.id ?? null);
-                    setMemberships(me.company ? [me.company] : []);
-                    setStatus("authenticated");
-                    return;
-                }
+    const runBootstrap = useCallback(async (isMounted: () => boolean = () => true) => {
+        setStatus("loading");
+        setBootstrapError(null);
+        try {
+            const stored = await tokenStorage.getTokens();
+            if (stored.access || stored.refresh) {
+                const me = await authApi.getMe();
+                if (!isMounted()) return;
+                setUser(me);
+                setActiveCompanyId(stored.companyId ?? me.company?.id ?? null);
+                setMemberships(me.company ? [me.company] : []);
+                setStatus("authenticated");
+                return;
+            }
 
-                if (stored.onboarding) {
-                    const ob = await authApi.getOnboardingStatus(stored.onboarding);
-                    if (!mounted) return;
-                    setOnboardingToken(stored.onboarding);
-                    setOnboardingStatus(ob);
-                    setStatus("onboarding");
-                    return;
-                }
+            if (stored.onboarding) {
+                const ob = await authApi.getOnboardingStatus(stored.onboarding);
+                if (!isMounted()) return;
+                setOnboardingToken(stored.onboarding);
+                setOnboardingStatus(ob);
+                setStatus("onboarding");
+                return;
+            }
 
-                if (mounted) setStatus("unauthenticated");
-            } catch {
+            if (isMounted()) setStatus("unauthenticated");
+        } catch (err) {
+            const isAuthRejection =
+                err instanceof ApiClientError && (err.status === 401 || err.status === 403);
+            if (isAuthRejection) {
                 await tokenStorage.clearAll();
-                if (mounted) {
+                if (isMounted()) {
                     setUser(null);
                     setOnboardingToken(null);
                     setOnboardingStatus(null);
                     setStatus("unauthenticated");
                 }
+                return;
+            }
+
+            if (isMounted()) {
+                setBootstrapError(
+                    err instanceof ApiClientError
+                        ? err.message
+                        : "Unable to restore session. Check your network and retry.",
+                );
+                setStatus("connection_error");
             }
         }
-        void bootstrap();
+    }, []);
+
+    useEffect(() => {
+        let mounted = true;
+        void runBootstrap(() => mounted);
         return () => {
             mounted = false;
         };
+    }, [runBootstrap]);
+
+    useEffect(() => {
+        setOnSessionExpired(() => {
+            queryClient.clear();
+            setUser(null);
+            setMemberships([]);
+            setActiveCompanyId(null);
+            setOnboardingToken(null);
+            setOnboardingStatus(null);
+            setJustCompletedOnboarding(false);
+            setStatus("unauthenticated");
+        });
+        return () => {
+            setOnSessionExpired(null);
+        };
     }, []);
+
+    const retryBootstrap = useCallback(async () => {
+        await runBootstrap();
+    }, [runBootstrap]);
 
     const loginWithPassword = useCallback(async (email: string, password: string) => {
         const res = await authApi.loginWithPassword(email, password);
@@ -192,12 +238,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         <AuthContext.Provider
             value={{
                 status,
+                bootstrapError,
                 user,
                 memberships,
                 activeCompanyId,
                 onboardingToken,
                 onboardingStatus,
                 justCompletedOnboarding,
+                retryBootstrap,
                 loginWithPassword,
                 selectCompany,
                 startOnboardingSession,

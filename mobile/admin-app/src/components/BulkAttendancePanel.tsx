@@ -108,6 +108,7 @@ export function BulkAttendancePanel({
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ["attendance"] }),
                 queryClient.invalidateQueries({ queryKey: ["employee-attendance"] }),
+                queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] }),
             ]);
         },
         onError: (err) => {

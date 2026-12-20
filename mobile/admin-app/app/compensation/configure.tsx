@@ -47,6 +47,12 @@ const COMP_TYPE_OPTIONS: DropdownOption<CompensationType>[] = [
         icon: "sunny-outline",
     },
     {
+        value: "WEEKLY",
+        label: "Weekly Salary",
+        subtitle: "Fixed weekly salary with absence & overtime rules",
+        icon: "today-outline",
+    },
+    {
         value: "HOURLY",
         label: "Hourly Rate",
         subtitle: "Calculated from approved hours minus break rules + OT",
@@ -281,11 +287,10 @@ export default function ConfigureCompensationScreen() {
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ["compensation"] }),
                 queryClient.invalidateQueries({ queryKey: ["employee-compensation"] }),
-                queryClient.invalidateQueries({ queryKey: ["wages"] }),
-                queryClient.invalidateQueries({ queryKey: ["employee-wages"] }),
+                queryClient.invalidateQueries({ queryKey: ["financial"] }),
             ]);
             router.replace({
-                pathname: "/employees/[id]/wages",
+                pathname: "/employees/[id]",
                 params: { id: employeeId },
             });
         },
@@ -303,9 +308,11 @@ export default function ConfigureCompensationScreen() {
     const rateLabel =
         compensationType === "DAILY"
             ? "Daily Wage Amount *"
-            : compensationType === "HOURLY"
-              ? "Hourly Rate *"
-              : "Monthly Salary Amount *";
+            : compensationType === "WEEKLY"
+              ? "Weekly Salary Amount *"
+              : compensationType === "HOURLY"
+                ? "Hourly Rate *"
+                : "Monthly Salary Amount *";
 
     return (
         <SafeAreaView

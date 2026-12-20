@@ -1,7 +1,10 @@
 from typing import Any
 from uuid import UUID
 
+from django.db import transaction
+
 from apps.audit.models import AuditLog
+from apps.common.cache_utils import invalidate_admin_dashboard_cache
 
 
 def extract_request_metadata(request: Any | None) -> dict[str, str]:
@@ -37,7 +40,7 @@ def record_audit_event(
     request: Any | None = None,
 ) -> AuditLog:
     """Create an immutable AuditLog entry."""
-    return AuditLog.objects.create(
+    log = AuditLog.objects.create(
         company=company,
         actor=actor if getattr(actor, "is_authenticated", False) else None,
         actor_role=actor_role,
@@ -49,3 +52,8 @@ def record_audit_event(
         reason=reason,
         request_metadata=extract_request_metadata(request),
     )
+    if company is not None and getattr(company, "id", None) is not None:
+        cid = company.id
+        invalidate_admin_dashboard_cache(cid)
+        transaction.on_commit(lambda: invalidate_admin_dashboard_cache(cid))
+    return log

@@ -45,8 +45,8 @@ export default function WelcomeScreen() {
                     className="mt-4 text-center"
                     style={[typography.body, { color: colors.textSecondary, maxWidth: 310 }]}
                 >
-                    Manage daily attendance, GPS check-ins, partial wages, advances, and payroll
-                    across all your branches in one place.
+                    Manage daily attendance, partial wages, advances, and payroll across all your
+                    branches in one place.
                 </Text>
             </View>
 

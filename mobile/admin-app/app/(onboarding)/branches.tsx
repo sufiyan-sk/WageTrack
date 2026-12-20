@@ -312,30 +312,6 @@ export default function BranchesSetupScreen() {
                                         }
                                         placeholder="400001"
                                     />
-                                    <View className="flex-row gap-2.5">
-                                        <View className="min-w-0 flex-1">
-                                            <FormInput
-                                                label="Latitude (Optional)"
-                                                value={branch.latitude ?? ""}
-                                                onChangeText={(t) =>
-                                                    updateBranchField(idx, "latitude", t)
-                                                }
-                                                keyboardType="decimal-pad"
-                                                placeholder="19.0760"
-                                            />
-                                        </View>
-                                        <View className="min-w-0 flex-1">
-                                            <FormInput
-                                                label="Longitude (Optional)"
-                                                value={branch.longitude ?? ""}
-                                                onChangeText={(t) =>
-                                                    updateBranchField(idx, "longitude", t)
-                                                }
-                                                keyboardType="decimal-pad"
-                                                placeholder="72.8777"
-                                            />
-                                        </View>
-                                    </View>
                                 </View>
                             ))}
 

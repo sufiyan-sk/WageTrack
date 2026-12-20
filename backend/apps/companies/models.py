@@ -138,6 +138,12 @@ class CompanySettings(UUIDModel, TimeStampedModel):
         default=PaymentScheduleChoices.MONTHLY,
     )
     require_gps_for_employee_checkin = models.BooleanField(default=True)
+    max_advance_recovery_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("50.00"),
+    )
+    require_payment_reference = models.BooleanField(default=False)
 
     class Meta:
         db_table = "companies_companysettings"

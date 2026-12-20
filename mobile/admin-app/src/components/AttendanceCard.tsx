@@ -13,9 +13,7 @@ export interface AttendanceCardProps {
     checkInTime: string;
     checkOutTime: string;
     workedDuration: string;
-    locationLabel?: string;
     onPress?: () => void;
-    onMapPress?: () => void;
 }
 
 export function AttendanceCard({
@@ -26,9 +24,7 @@ export function AttendanceCard({
     checkInTime,
     checkOutTime,
     workedDuration,
-    locationLabel,
     onPress,
-    onMapPress,
 }: AttendanceCardProps) {
     return (
         <TouchableOpacity
@@ -104,40 +100,6 @@ export function AttendanceCard({
                     </Text>
                 </View>
             </View>
-
-            {locationLabel ? (
-                <View className="mt-3 flex-row items-center justify-between">
-                    <View className="flex-1 flex-row items-center gap-1.5 pr-2">
-                        <Ionicons name="location" size={iconSizes.xs} color={colors.primary} />
-                        <Text
-                            style={[typography.caption, { color: colors.textSecondary }]}
-                            numberOfLines={1}
-                        >
-                            {locationLabel}
-                        </Text>
-                    </View>
-                    {onMapPress ? (
-                        <TouchableOpacity
-                            onPress={onMapPress}
-                            activeOpacity={0.78}
-                            className="flex-row items-center gap-1 px-2.5 py-1"
-                            style={{
-                                borderRadius: borderRadius.pill,
-                                backgroundColor: colors.primarySoft,
-                            }}
-                        >
-                            <Ionicons
-                                name="map-outline"
-                                size={iconSizes.xs}
-                                color={colors.primary}
-                            />
-                            <Text style={[typography.micro, { color: colors.primary }]}>
-                                Google Maps
-                            </Text>
-                        </TouchableOpacity>
-                    ) : null}
-                </View>
-            ) : null}
         </TouchableOpacity>
     );
 }

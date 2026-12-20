@@ -7,6 +7,7 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from apps.common.views import HealthCheckView
+from apps.payroll.views import AdminDashboardSummaryView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -18,9 +19,12 @@ urlpatterns = [
     path("api/v1/employees/", include("apps.employees.urls")),
     path("api/v1/attendance/", include("apps.attendance.urls")),
     path("api/v1/compensation/", include("apps.wages.compensation_urls")),
-    path("api/v1/wages/", include("apps.wages.urls")),
-    path("api/v1/payments/", include("apps.payments.urls")),
-    path("api/v1/advances/", include("apps.payments.advance_urls")),
+    path("api/v1/financial/", include("apps.payroll.urls")),
+    path(
+        "api/v1/admin/dashboard/",
+        AdminDashboardSummaryView.as_view(),
+        name="admin-dashboard-summary",
+    ),
     path("api/v1/admin/", include("apps.audit.urls")),
 ]
 

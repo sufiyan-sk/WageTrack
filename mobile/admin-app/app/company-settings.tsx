@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
     AppHeader,
+    ConfirmationDialog,
     ErrorState,
     FormInput,
     LoadingState,
@@ -31,7 +32,7 @@ import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@
 
 export default function CompanySettingsScreen() {
     const queryClient = useQueryClient();
-    const { refreshUser } = useAuth();
+    const { user, refreshUser, signOut } = useAuth();
 
     const companyQuery = useQuery({
         queryKey: ["company", "current"],
@@ -52,6 +53,8 @@ export default function CompanySettingsScreen() {
     const [workEnd, setWorkEnd] = useState("18:00:00");
     const [lateGrace, setLateGrace] = useState("15");
     const [overtimeEnabled, setOvertimeEnabled] = useState(true);
+    const [maxAdvanceRecoveryPct, setMaxAdvanceRecoveryPct] = useState("50.00");
+    const [requirePaymentRef, setRequirePaymentRef] = useState(false);
     const [companyFeedback, setCompanyFeedback] = useState<{
         tone: "success" | "error";
         text: string;
@@ -59,13 +62,13 @@ export default function CompanySettingsScreen() {
 
     // Branch modal/inline editor state
     const [editingBranch, setEditingBranch] = useState<BranchItem | "new" | null>(null);
+    const [pendingToggleBranch, setPendingToggleBranch] = useState<BranchItem | null>(null);
+    const [signOutConfirmVisible, setSignOutConfirmVisible] = useState(false);
     const [branchName, setBranchName] = useState("");
     const [branchCode, setBranchCode] = useState("");
     const [branchCity, setBranchCity] = useState("");
     const [branchState, setBranchState] = useState("");
     const [branchAddress, setBranchAddress] = useState("");
-    const [branchLat, setBranchLat] = useState("");
-    const [branchLng, setBranchLng] = useState("");
     const [branchFeedback, setBranchFeedback] = useState<string | null>(null);
 
     useEffect(() => {
@@ -79,6 +82,8 @@ export default function CompanySettingsScreen() {
         setWorkEnd(c.attendance_policy?.work_end_time ?? "18:00:00");
         setLateGrace(String(c.attendance_policy?.late_grace_minutes ?? 15));
         setOvertimeEnabled(c.attendance_policy?.overtime_enabled ?? true);
+        setMaxAdvanceRecoveryPct(c.settings?.max_advance_recovery_percent ?? "50.00");
+        setRequirePaymentRef(c.settings?.require_payment_reference ?? false);
     }, [companyQuery.data]);
 
     const saveCompanyMutation = useMutation({
@@ -89,6 +94,8 @@ export default function CompanySettingsScreen() {
                 currency_code: currencyCode.trim().toUpperCase(),
                 settings: {
                     default_work_hours: workHours.trim() || "8.00",
+                    max_advance_recovery_percent: maxAdvanceRecoveryPct.trim() || "50.00",
+                    require_payment_reference: requirePaymentRef,
                 },
                 attendance_policy: {
                     work_start_time: workStart.trim(),
@@ -124,8 +131,6 @@ export default function CompanySettingsScreen() {
                 city: branchCity.trim(),
                 state: branchState.trim(),
                 address: branchAddress.trim(),
-                latitude: branchLat.trim() || null,
-                longitude: branchLng.trim() || null,
             };
             if (editingBranch === "new") {
                 return companyApi.createBranch(payload);
@@ -154,10 +159,15 @@ export default function CompanySettingsScreen() {
         mutationFn: (branch: BranchItem) =>
             companyApi.updateBranch(branch.id, { is_active: !branch.is_active }),
         onSuccess: async () => {
+            setPendingToggleBranch(null);
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ["branches"] }),
                 queryClient.invalidateQueries({ queryKey: ["company"] }),
+                queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] }),
             ]);
+        },
+        onError: () => {
+            setPendingToggleBranch(null);
         },
     });
 
@@ -170,16 +180,12 @@ export default function CompanySettingsScreen() {
             setBranchCity("");
             setBranchState("");
             setBranchAddress("");
-            setBranchLat("");
-            setBranchLng("");
         } else {
             setBranchName(branch.name);
             setBranchCode(branch.code);
             setBranchCity(branch.city);
             setBranchState(branch.state);
             setBranchAddress(branch.address);
-            setBranchLat(branch.latitude ?? "");
-            setBranchLng(branch.longitude ?? "");
         }
     };
 
@@ -341,6 +347,31 @@ export default function CompanySettingsScreen() {
                                     />
                                 </View>
 
+                                <FormInput
+                                    label="Max Advance Recovery per Payroll (%)"
+                                    value={maxAdvanceRecoveryPct}
+                                    onChangeText={setMaxAdvanceRecoveryPct}
+                                    keyboardType="decimal-pad"
+                                    placeholder="50.00"
+                                />
+
+                                <View className="flex-row items-center justify-between pt-1">
+                                    <Text style={[typography.body, { color: colors.textMain }]}>
+                                        Require Payment Reference #
+                                    </Text>
+                                    <Switch
+                                        value={requirePaymentRef}
+                                        onValueChange={setRequirePaymentRef}
+                                        trackColor={{
+                                            false: colors.borderDefault,
+                                            true: colors.primaryLight,
+                                        }}
+                                        thumbColor={
+                                            requirePaymentRef ? colors.primary : colors.surface
+                                        }
+                                    />
+                                </View>
+
                                 {companyFeedback ? (
                                     <View
                                         className="p-3"
@@ -473,26 +504,6 @@ export default function CompanySettingsScreen() {
                                         onChangeText={setBranchAddress}
                                         placeholder="Street / Sector"
                                     />
-                                    <View className="flex-row gap-3">
-                                        <View className="min-w-0 flex-1">
-                                            <FormInput
-                                                label="Latitude"
-                                                value={branchLat}
-                                                onChangeText={setBranchLat}
-                                                keyboardType="decimal-pad"
-                                                placeholder="18.5204"
-                                            />
-                                        </View>
-                                        <View className="min-w-0 flex-1">
-                                            <FormInput
-                                                label="Longitude"
-                                                value={branchLng}
-                                                onChangeText={setBranchLng}
-                                                keyboardType="decimal-pad"
-                                                placeholder="73.8567"
-                                            />
-                                        </View>
-                                    </View>
 
                                     {branchFeedback ? (
                                         <Text
@@ -589,7 +600,7 @@ export default function CompanySettingsScreen() {
                                             </TouchableOpacity>
                                             <TouchableOpacity
                                                 disabled={toggleBranchMutation.isPending}
-                                                onPress={() => toggleBranchMutation.mutate(branch)}
+                                                onPress={() => setPendingToggleBranch(branch)}
                                                 style={{
                                                     paddingHorizontal: 12,
                                                     paddingVertical: 6,
@@ -616,10 +627,77 @@ export default function CompanySettingsScreen() {
                                     </View>
                                 ))}
                             </View>
+
+                            {/* Signed-in Admin Account & Sign Out */}
+                            <View
+                                className="mt-6 gap-3 p-4"
+                                style={[
+                                    shadows.card,
+                                    {
+                                        backgroundColor: colors.surface,
+                                        borderRadius: borderRadius.xl,
+                                        borderWidth: 1,
+                                        borderColor: colors.borderSubtle,
+                                    },
+                                ]}
+                            >
+                                <Text style={[typography.sectionTitle, { color: colors.textMain }]}>
+                                    Admin Account
+                                </Text>
+                                <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                                    Signed in as{" "}
+                                    <Text style={{ color: colors.textMain, fontWeight: "600" }}>
+                                        {user?.full_name || "Admin"}
+                                    </Text>
+                                    {user?.email ? ` (${user.email})` : ""}
+                                </Text>
+                                <SecondaryButton
+                                    label="Sign Out"
+                                    icon="log-out-outline"
+                                    tone="danger"
+                                    onPress={() => setSignOutConfirmVisible(true)}
+                                />
+                            </View>
                         </>
                     )}
                 </ScrollView>
             </KeyboardAvoidingView>
+
+            <ConfirmationDialog
+                visible={pendingToggleBranch !== null}
+                title={
+                    pendingToggleBranch?.is_active
+                        ? `Deactivate ${pendingToggleBranch.name}?`
+                        : `Activate ${pendingToggleBranch?.name ?? "branch"}?`
+                }
+                message={
+                    pendingToggleBranch?.is_active
+                        ? "Deactivated branches will no longer appear for new attendance or employee assignments."
+                        : "Activated branches become available immediately for employee assignments and attendance."
+                }
+                confirmLabel={pendingToggleBranch?.is_active ? "Deactivate" : "Activate"}
+                tone={pendingToggleBranch?.is_active ? "danger" : "primary"}
+                loading={toggleBranchMutation.isPending}
+                onConfirm={() => {
+                    if (pendingToggleBranch) {
+                        toggleBranchMutation.mutate(pendingToggleBranch);
+                    }
+                }}
+                onCancel={() => setPendingToggleBranch(null)}
+            />
+
+            <ConfirmationDialog
+                visible={signOutConfirmVisible}
+                title="Sign Out of WageTrack?"
+                message="You will need to log in again to access your company workspace."
+                confirmLabel="Sign Out"
+                tone="danger"
+                onConfirm={() => {
+                    setSignOutConfirmVisible(false);
+                    void signOut();
+                }}
+                onCancel={() => setSignOutConfirmVisible(false)}
+            />
         </SafeAreaView>
     );
 }

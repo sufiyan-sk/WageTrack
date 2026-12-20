@@ -11,6 +11,7 @@ import {
     EmptyState,
     ErrorState,
     LoadingState,
+    PaginationBar,
     PrimaryButton,
     SearchBar,
     StatusBadge,
@@ -25,6 +26,7 @@ import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@
 const TYPE_FILTERS: { key: "" | CompensationType; label: string }[] = [
     { key: "", label: "All Types" },
     { key: "DAILY", label: "Daily" },
+    { key: "WEEKLY", label: "Weekly" },
     { key: "HOURLY", label: "Hourly" },
     { key: "MONTHLY", label: "Monthly" },
 ];
@@ -33,6 +35,7 @@ export default function CompensationListScreen() {
     const [typeFilter, setTypeFilter] = useState<"" | CompensationType>("");
     const [search, setSearch] = useState("");
     const [showHistorical, setShowHistorical] = useState(false);
+    const [page, setPage] = useState(1);
 
     const companyQuery = useQuery({
         queryKey: ["company", "current"],
@@ -40,12 +43,13 @@ export default function CompensationListScreen() {
     });
 
     const compensationQuery = useQuery({
-        queryKey: ["compensation", { typeFilter, showHistorical }],
+        queryKey: ["compensation", { typeFilter, showHistorical, page }],
         queryFn: () =>
             wagesApi.listCompensation({
                 ...(typeFilter ? { compensation_type: typeFilter } : {}),
                 active_only: !showHistorical,
-                page_size: 100,
+                page,
+                page_size: 20,
             }),
     });
 
@@ -137,7 +141,10 @@ export default function CompensationListScreen() {
                             return (
                                 <TouchableOpacity
                                     key={item.key || "all"}
-                                    onPress={() => setTypeFilter(item.key)}
+                                    onPress={() => {
+                                        setTypeFilter(item.key);
+                                        setPage(1);
+                                    }}
                                     activeOpacity={0.8}
                                     style={{
                                         paddingHorizontal: 12,
@@ -171,7 +178,10 @@ export default function CompensationListScreen() {
                     </View>
 
                     <TouchableOpacity
-                        onPress={() => setShowHistorical((prev) => !prev)}
+                        onPress={() => {
+                            setShowHistorical((prev) => !prev);
+                            setPage(1);
+                        }}
                         className="flex-row items-center gap-1 px-2.5 py-1.5"
                     >
                         <Ionicons
@@ -217,15 +227,17 @@ export default function CompensationListScreen() {
                             const rateSuffix =
                                 item.compensation_type === "DAILY"
                                     ? "/day"
-                                    : item.compensation_type === "HOURLY"
-                                      ? "/hr"
-                                      : "/mo";
+                                    : item.compensation_type === "WEEKLY"
+                                      ? "/wk"
+                                      : item.compensation_type === "HOURLY"
+                                        ? "/hr"
+                                        : "/mo";
                             return (
                                 <TouchableOpacity
                                     key={item.id}
                                     onPress={() =>
                                         router.push({
-                                            pathname: "/employees/[id]/wages",
+                                            pathname: "/employees/[id]",
                                             params: { id: item.employee_id },
                                         })
                                     }
@@ -372,6 +384,15 @@ export default function CompensationListScreen() {
                         })
                     )}
                 </View>
+
+                <PaginationBar
+                    page={page}
+                    hasPrevious={Boolean(compensationQuery.data?.previous)}
+                    hasNext={Boolean(compensationQuery.data?.next)}
+                    totalCount={compensationQuery.data?.count}
+                    onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+                    onNext={() => setPage((p) => p + 1)}
+                />
 
                 <View className="mt-5">
                     <PrimaryButton

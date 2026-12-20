@@ -6,6 +6,8 @@ export interface CompanySettingsData {
     default_work_hours: string;
     default_payment_schedule: PaymentSchedule;
     require_gps_for_employee_checkin: boolean;
+    max_advance_recovery_percent?: string;
+    require_payment_reference?: boolean;
 }
 
 export interface AttendancePolicyData {

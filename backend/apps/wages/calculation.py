@@ -13,12 +13,10 @@ from apps.wages.models import (
     CompensationTypeChoices,
     HalfDayPolicyChoices,
     OvertimePolicyChoices,
-    WageTypeChoices,
     WorkingDayPolicyChoices,
 )
 
 TWO_DP = Decimal("0.01")
-THREE_DP = Decimal("0.001")
 ZERO = Decimal("0.00")
 SIXTY = Decimal("60")
 
@@ -59,18 +57,12 @@ class EarningBreakdown:
 
 
 @dataclass(frozen=True)
-class MonthlyPeriodBreakdown:
-    working_days: int
-    per_day_rate: Decimal
-    absent_days: int
-    unpaid_leave_days: int
-    unpaid_holiday_days: int
-    unpaid_weekly_off_days: int
-    half_days: int
-    gross_amount: Decimal
-    absence_deduction: Decimal
-    final_amount: Decimal
-    overtime_entries: list[tuple[AttendanceRecord, EarningComponent]]
+class PeriodSalaryBreakdown:
+    compensation_type: str
+    earned_wages: Decimal
+    overtime_total: Decimal
+    total_earnings: Decimal
+    attendance_summary: dict[str, Any]
 
 
 def is_payable_status(profile: CompensationProfile, status_value: str) -> bool:
@@ -120,7 +112,7 @@ def _compute_overtime_component(
         return None
 
     return EarningComponent(
-        wage_type=WageTypeChoices.OVERTIME,
+        wage_type="OVERTIME",
         quantity=ot_hours,
         rate=ot_rate,
         gross_amount=ot_amount,
@@ -169,7 +161,7 @@ def calculate_daily_earning(
 
     base = (
         EarningComponent(
-            wage_type=WageTypeChoices.DAILY_WAGE,
+            wage_type="DAILY_WAGE",
             quantity=qty,
             rate=applied_rate,
             gross_amount=amount,
@@ -235,7 +227,7 @@ def calculate_hourly_earning(
 
     base = (
         EarningComponent(
-            wage_type=WageTypeChoices.HOURLY_WAGE,
+            wage_type="HOURLY_WAGE",
             quantity=regular_hours,
             rate=hourly_rate,
             gross_amount=base_amount,
@@ -270,15 +262,14 @@ def resolve_monthly_working_days(profile: CompensationProfile, period_date: date
     return 30
 
 
-def calculate_monthly_period_earning(
+def _calculate_salaried_period(
+    *,
     profile: CompensationProfile,
-    period_start: date,
-    period_end: date,
+    working_days: int,
     records: Sequence[AttendanceRecord],
-) -> MonthlyPeriodBreakdown:
-    working_days = resolve_monthly_working_days(profile, period_start)
-    monthly_salary = round_money(profile.rate)
-    per_day_raw = monthly_salary / Decimal(working_days)
+) -> tuple[Decimal, Decimal, dict[str, Any]]:
+    base_salary = round_money(profile.rate)
+    per_day_raw = base_salary / Decimal(working_days)
     per_day_rate = round_money(per_day_raw)
     std_hours = (
         profile.standard_work_hours if profile.standard_work_hours > ZERO else Decimal("8.00")
@@ -290,7 +281,7 @@ def calculate_monthly_period_earning(
     unpaid_holiday_days = 0
     unpaid_weekly_off_days = 0
     half_days = 0
-    overtime_entries: list[tuple[AttendanceRecord, EarningComponent]] = []
+    overtime_total = ZERO
 
     for rec in records:
         if rec.status == AttendanceStatusChoices.ABSENT:
@@ -310,7 +301,7 @@ def calculate_monthly_period_earning(
             base_hourly_equiv=hourly_equiv,
         )
         if ot is not None:
-            overtime_entries.append((rec, ot))
+            overtime_total = round_money(overtime_total + ot.final_amount)
 
     unpaid_full_days = (
         absent_days + unpaid_leave_days + unpaid_holiday_days + unpaid_weekly_off_days
@@ -319,72 +310,120 @@ def calculate_monthly_period_earning(
     total_deduction_units = Decimal(unpaid_full_days) + half_day_deduction_units
 
     absence_deduction = (
-        min(monthly_salary, round_money(per_day_raw * total_deduction_units))
+        min(base_salary, round_money(per_day_raw * total_deduction_units))
         if profile.deduct_unpaid_absence and total_deduction_units > Decimal("0")
         else ZERO
     )
-    final_amount = max(ZERO, round_money(monthly_salary - absence_deduction))
+    earned_base = max(ZERO, round_money(base_salary - absence_deduction))
+    meta = {
+        "working_days": working_days,
+        "base_salary": str(base_salary),
+        "per_day_rate": str(per_day_rate),
+        "absent_days": absent_days,
+        "unpaid_leave_days": unpaid_leave_days,
+        "unpaid_holiday_days": unpaid_holiday_days,
+        "unpaid_weekly_off_days": unpaid_weekly_off_days,
+        "half_days": half_days,
+        "absence_deduction": str(absence_deduction),
+        "overtime_total": str(overtime_total),
+    }
+    return earned_base, overtime_total, meta
 
-    return MonthlyPeriodBreakdown(
-        working_days=working_days,
-        per_day_rate=per_day_rate,
-        absent_days=absent_days,
-        unpaid_leave_days=unpaid_leave_days,
-        unpaid_holiday_days=unpaid_holiday_days,
-        unpaid_weekly_off_days=unpaid_weekly_off_days,
-        half_days=half_days,
-        gross_amount=monthly_salary,
-        absence_deduction=absence_deduction,
-        final_amount=final_amount,
-        overtime_entries=overtime_entries,
-    )
+
+def _summarize_attendance_counts(records: Sequence[AttendanceRecord]) -> dict[str, Any]:
+    counts = {
+        "present_days": 0,
+        "half_days": 0,
+        "absent_days": 0,
+        "leave_days": 0,
+        "holiday_days": 0,
+        "weekly_off_days": 0,
+        "total_worked_minutes": 0,
+        "total_overtime_minutes": 0,
+    }
+    for rec in records:
+        if rec.status == AttendanceStatusChoices.PRESENT:
+            counts["present_days"] += 1
+        elif rec.status == AttendanceStatusChoices.HALF_DAY:
+            counts["half_days"] += 1
+        elif rec.status == AttendanceStatusChoices.ABSENT:
+            counts["absent_days"] += 1
+        elif rec.status == AttendanceStatusChoices.LEAVE:
+            counts["leave_days"] += 1
+        elif rec.status == AttendanceStatusChoices.HOLIDAY:
+            counts["holiday_days"] += 1
+        elif rec.status == AttendanceStatusChoices.WEEKLY_OFF:
+            counts["weekly_off_days"] += 1
+        counts["total_worked_minutes"] += int(rec.worked_minutes or 0)
+        counts["total_overtime_minutes"] += int(rec.overtime_minutes or 0)
+    return counts
 
 
-def calculate_attendance_earning(
+def calculate_period_earnings(
+    *,
     profile: CompensationProfile,
-    record: AttendanceRecord,
-) -> EarningBreakdown:
-    if profile.compensation_type == CompensationTypeChoices.DAILY:
-        return calculate_daily_earning(profile, record)
-    if profile.compensation_type == CompensationTypeChoices.HOURLY:
-        return calculate_hourly_earning(profile, record)
+    period_start: date,
+    period_end: date,
+    records: Sequence[AttendanceRecord],
+) -> PeriodSalaryBreakdown:
+    """Compute attendance-based earnings across DAILY, WEEKLY, HOURLY, and MONTHLY structures."""
+    summary = _summarize_attendance_counts(records)
+    summary["compensation_type"] = profile.compensation_type
+    summary["configured_rate"] = str(round_money(profile.rate))
 
-    # Monthly daily-equivalent breakdown (used when previewing or prorating single-day attendance)
-    working_days = resolve_monthly_working_days(profile, record.attendance_date)
-    per_day_raw = profile.rate / Decimal(working_days)
-    std_hours = (
-        profile.standard_work_hours if profile.standard_work_hours > ZERO else Decimal("8.00")
-    )
-    hourly_equiv = per_day_raw / std_hours
-
-    if not is_payable_status(profile, record.status):
-        return EarningBreakdown(base=None, overtime=None)
-
-    per_day_rate = round_money(per_day_raw)
-    if record.status == AttendanceStatusChoices.HALF_DAY:
-        qty = round_qty(profile.half_day_ratio)
-        amount = round_money(per_day_raw * profile.half_day_ratio)
-    else:
-        qty = Decimal("1.00")
-        amount = per_day_rate
-
-    base = (
-        EarningComponent(
-            wage_type=WageTypeChoices.MONTHLY_SALARY,
-            quantity=qty,
-            rate=per_day_rate,
-            gross_amount=amount,
-            adjustments=ZERO,
-            final_amount=amount,
-            description=f"Monthly pro-rata accrual on {record.attendance_date}",
-            meta={"working_days": working_days, "monthly_salary": str(profile.rate)},
+    if profile.compensation_type == CompensationTypeChoices.MONTHLY:
+        working_days = resolve_monthly_working_days(profile, period_start)
+        earned_base, ot_total, meta = _calculate_salaried_period(
+            profile=profile,
+            working_days=working_days,
+            records=records,
         )
-        if amount > ZERO
-        else None
+        summary.update(meta)
+        return PeriodSalaryBreakdown(
+            compensation_type=profile.compensation_type,
+            earned_wages=earned_base,
+            overtime_total=ot_total,
+            total_earnings=round_money(earned_base + ot_total),
+            attendance_summary=summary,
+        )
+
+    if profile.compensation_type == CompensationTypeChoices.WEEKLY:
+        period_span_days = max(1, (period_end - period_start).days + 1)
+        if profile.working_day_policy == WorkingDayPolicyChoices.FIXED_WORKING_DAYS:
+            weekly_days = min(7, max(1, int(profile.monthly_working_days or 6)))
+        else:
+            weekly_days = min(7, period_span_days)
+        earned_base, ot_total, meta = _calculate_salaried_period(
+            profile=profile,
+            working_days=weekly_days,
+            records=records,
+        )
+        summary.update(meta)
+        return PeriodSalaryBreakdown(
+            compensation_type=profile.compensation_type,
+            earned_wages=earned_base,
+            overtime_total=ot_total,
+            total_earnings=round_money(earned_base + ot_total),
+            attendance_summary=summary,
+        )
+
+    base_total = ZERO
+    overtime_total = ZERO
+    for rec in records:
+        if profile.compensation_type == CompensationTypeChoices.HOURLY:
+            breakdown = calculate_hourly_earning(profile, rec)
+        else:
+            breakdown = calculate_daily_earning(profile, rec)
+        if breakdown.base is not None:
+            base_total = round_money(base_total + breakdown.base.final_amount)
+        if breakdown.overtime is not None:
+            overtime_total = round_money(overtime_total + breakdown.overtime.final_amount)
+
+    summary["overtime_total"] = str(overtime_total)
+    return PeriodSalaryBreakdown(
+        compensation_type=profile.compensation_type,
+        earned_wages=base_total,
+        overtime_total=overtime_total,
+        total_earnings=round_money(base_total + overtime_total),
+        attendance_summary=summary,
     )
-    overtime = _compute_overtime_component(
-        profile=profile,
-        record=record,
-        base_hourly_equiv=hourly_equiv,
-    )
-    return EarningBreakdown(base=base, overtime=overtime)

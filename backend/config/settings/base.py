@@ -48,7 +48,6 @@ LOCAL_APPS = [
     "apps.employees",
     "apps.attendance",
     "apps.wages",
-    "apps.payments",
     "apps.payroll",
     "apps.reports",
     "apps.audit",

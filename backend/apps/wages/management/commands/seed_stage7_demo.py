@@ -27,18 +27,23 @@ from apps.companies.models import (
     PaymentScheduleChoices,
 )
 from apps.employees.services import create_employee
+from apps.payroll.models import (
+    PaymentMethodChoices,
+    TransactionTypeChoices,
+)
+from apps.payroll.services import (
+    create_financial_transaction,
+    create_salary_payment,
+    finalize_payroll,
+    preview_payroll,
+)
 from apps.wages.models import (
     CompensationTypeChoices,
     HalfDayPolicyChoices,
     OvertimePolicyChoices,
-    WageTypeChoices,
     WorkingDayPolicyChoices,
 )
-from apps.wages.services import (
-    create_bonus_or_deduction_entry,
-    create_compensation_profile,
-    generate_wages,
-)
+from apps.wages.services import create_compensation_profile
 
 User = get_user_model()
 
@@ -497,52 +502,67 @@ class Command(BaseCommand):
                 },
             )
 
-            # Pre-generate past Daily/Hourly wages up to yesterday (leaving TODAY ungenerated)
-            generate_wages(
+            # Record an Advance & Bonus on Aarav Mehta (EMP-001)
+            create_financial_transaction(
                 company=company,
                 actor=admin_user,
                 actor_role=RoleChoices.COMPANY_OWNER,
-                data={"date_from": day_minus_5, "date_to": day_minus_1},
-            )
-            # Pre-generate previous month Monthly Salary for Meera Nair
-            generate_wages(
-                company=company,
-                actor=admin_user,
-                actor_role=RoleChoices.COMPANY_OWNER,
-                data={"employee_id": emp_monthly.id, "month": prev_month_str},
-            )
-
-            # Add Bonus + Deduction on Aarav Mehta
-            create_bonus_or_deduction_entry(
-                company=company,
-                actor=admin_user,
-                actor_role=RoleChoices.COMPANY_OWNER,
-                entry_kind=WageTypeChoices.BONUS,
                 data={
                     "employee_id": emp_daily.id,
-                    "earning_date": day_minus_1,
+                    "transaction_type": TransactionTypeChoices.ADVANCE,
+                    "amount": Decimal("2000.00"),
+                    "reason": "Personal medical & travel advance",
+                    "transaction_date": day_minus_3,
+                    "payment_method": PaymentMethodChoices.UPI,
+                },
+            )
+            create_financial_transaction(
+                company=company,
+                actor=admin_user,
+                actor_role=RoleChoices.COMPANY_OWNER,
+                data={
+                    "employee_id": emp_daily.id,
+                    "transaction_type": TransactionTypeChoices.BONUS,
                     "amount": Decimal("500.00"),
-                    "description": "Zero-incident site safety award",
-                },
-            )
-            create_bonus_or_deduction_entry(
-                company=company,
-                actor=admin_user,
-                actor_role=RoleChoices.COMPANY_OWNER,
-                entry_kind=WageTypeChoices.DEDUCTION,
-                data={
-                    "employee_id": emp_daily.id,
-                    "earning_date": day_minus_1,
-                    "amount": Decimal("150.00"),
-                    "description": "Safety helmet replacement recovery",
+                    "reason": "Zero-incident site safety award",
+                    "transaction_date": day_minus_1,
                 },
             )
 
-        self.stdout.write(self.style.SUCCESS("Stage 7 demo database seeded successfully!"))
+            # Finalize previous month Payroll for Meera Nair (EMP-003) and record a partial payment
+            prev_payroll, _ = preview_payroll(
+                company=company,
+                actor=admin_user,
+                employee_id=emp_monthly.id,
+                period_start=prev_month_start,
+                period_end=prev_month_end,
+                period_label=prev_month_str,
+            )
+            prev_payroll = finalize_payroll(
+                company=company,
+                payroll_id=prev_payroll.id,
+                actor=admin_user,
+                actor_role=RoleChoices.COMPANY_OWNER,
+            )
+            create_salary_payment(
+                company=company,
+                actor=admin_user,
+                actor_role=RoleChoices.COMPANY_OWNER,
+                data={
+                    "payroll_record_id": prev_payroll.id,
+                    "employee_id": emp_monthly.id,
+                    "amount": Decimal("10000.00"),
+                    "payment_method": PaymentMethodChoices.BANK_TRANSFER,
+                    "payment_date": today,
+                    "notes": "Partial previous-month settlement",
+                },
+            )
+
+        self.stdout.write(self.style.SUCCESS("Consolidated demo database seeded successfully!"))
         self.stdout.write("Login Email: admin@wagetrack.demo | Password: DemoPassword123!")
         self.stdout.write(
-            f"Today ({today}): EMP-001 & EMP-002 have attendance ready for wage generation."
+            f"Today ({today}): EMP-001 (Daily + Adv/Bonus), EMP-002 (Hourly), EMP-003 (Monthly)."
         )
         self.stdout.write(
-            f"Previous Month ({prev_month_str}): Monthly salary generated for EMP-003 (Meera Nair)."
+            f"Previous Month ({prev_month_str}): Finalized & partially paid for EMP-003."
         )

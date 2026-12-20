@@ -15,6 +15,7 @@ import {
     EmptyState,
     ErrorState,
     LoadingState,
+    PaginationBar,
     QuickAttendanceRow,
     QuickBulkActionCard,
     SearchBar,
@@ -96,6 +97,7 @@ export default function DailyAttendanceScreen() {
     const [debouncedSearch, setDebouncedSearch] = useState("");
     const [filtersVisible, setFiltersVisible] = useState(false);
     const [datePickerOpen, setDatePickerOpen] = useState(false);
+    const [page, setPage] = useState(1);
     const [inFlightEmployeeIds, setInFlightEmployeeIds] = useState<Record<string, boolean>>({});
     const [banner, setBanner] = useState<FeedbackBannerState | null>(null);
 
@@ -114,6 +116,10 @@ export default function DailyAttendanceScreen() {
         return () => clearTimeout(timer);
     }, [searchInput]);
 
+    useEffect(() => {
+        setPage(1);
+    }, [selectedDate, selectedBranchId, filterTab, debouncedSearch]);
+
     const branchesQuery = useQuery({
         queryKey: ["branches", "active"],
         queryFn: () => companyApi.listBranches({ is_active: true, page_size: 100 }),
@@ -128,6 +134,7 @@ export default function DailyAttendanceScreen() {
                 branchId: selectedBranchId,
                 status: filterTab,
                 search: debouncedSearch,
+                page,
             },
         ],
         queryFn: () =>
@@ -136,7 +143,8 @@ export default function DailyAttendanceScreen() {
                 ...(selectedBranchId ? { branch_id: selectedBranchId } : {}),
                 ...(filterTab !== "ALL" ? { status: filterTab } : {}),
                 ...(debouncedSearch ? { search: debouncedSearch } : {}),
-                page_size: 100,
+                page,
+                page_size: 50,
             }),
     });
 
@@ -168,6 +176,7 @@ export default function DailyAttendanceScreen() {
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ["attendance"] }),
                 queryClient.invalidateQueries({ queryKey: ["employee-attendance"] }),
+                queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] }),
             ]);
         },
         onError: (err) => {
@@ -197,6 +206,7 @@ export default function DailyAttendanceScreen() {
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ["attendance"] }),
                 queryClient.invalidateQueries({ queryKey: ["employee-attendance"] }),
+                queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] }),
             ]);
         },
         onError: (err) => {
@@ -608,6 +618,15 @@ export default function DailyAttendanceScreen() {
                             />
                         ))
                     )}
+
+                    <PaginationBar
+                        page={page}
+                        hasPrevious={Boolean(rosterQuery.data?.previous)}
+                        hasNext={Boolean(rosterQuery.data?.next)}
+                        totalCount={rosterQuery.data?.count}
+                        onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+                        onNext={() => setPage((p) => p + 1)}
+                    />
                 </View>
             </ScrollView>
 

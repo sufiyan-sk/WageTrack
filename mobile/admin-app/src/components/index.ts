@@ -1,10 +1,6 @@
 export { AppHeader, type AppHeaderProps, type HeaderAction } from "./AppHeader";
 export { AttendanceCard, type AttendanceCardProps } from "./AttendanceCard";
 export { AttendanceDetailSheet, type AttendanceDetailSheetProps } from "./AttendanceDetailSheet";
-export {
-    AttendanceLocationMapSheet,
-    type AttendanceLocationMapSheetProps,
-} from "./AttendanceLocationMapSheet";
 export { AttendanceSummaryStrip, type AttendanceSummaryStripProps } from "./AttendanceSummaryStrip";
 export {
     AttendanceUndoBanner,
@@ -39,7 +35,7 @@ export { FormInput, type FormInputProps } from "./FormInput";
 export { LoadingState, type LoadingStateProps } from "./LoadingState";
 export { OnboardingProgress, type OnboardingProgressProps } from "./OnboardingProgress";
 export { OtpCodeInput, type OtpCodeInputProps } from "./OtpCodeInput";
-export { PaymentCard, type PaymentCardProps } from "./PaymentCard";
+export { PaginationBar, type PaginationBarProps } from "./PaginationBar";
 export { PortalProvider, usePortal } from "./PortalHost";
 export { PrimaryButton, type PrimaryButtonProps } from "./PrimaryButton";
 export { QuickAttendanceRow, type QuickAttendanceRowProps } from "./QuickAttendanceRow";
@@ -48,4 +44,3 @@ export { SearchBar, type SearchBarProps, type SearchFilterChip } from "./SearchB
 export { SecondaryButton, type SecondaryButtonProps } from "./SecondaryButton";
 export { StatusBadge, type BadgeTone, type StatusBadgeProps } from "./StatusBadge";
 export { SummaryCard, type SummaryCardProps, type SummaryMetric } from "./SummaryCard";
-export { WageCard, type WageCardProps } from "./WageCard";

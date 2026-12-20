@@ -7,13 +7,22 @@ import { useEffect } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
+import { ErrorState } from "@/components/ErrorState";
 import { PortalProvider } from "@/components/PortalHost";
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
 import { queryClient } from "@/lib/queryClient";
 import { colors, typography } from "@/theme";
 
 function AuthGateNavigator() {
-    const { status, onboardingStatus, justCompletedOnboarding } = useAuth();
+    const {
+        status,
+        bootstrapError,
+        retryBootstrap,
+        signOut,
+        onboardingStatus,
+        justCompletedOnboarding,
+    } = useAuth();
     const segments = useSegments();
 
     const group = segments[0];
@@ -23,7 +32,7 @@ function AuthGateNavigator() {
     const onSuccessScreen = segments.join("/") === "(onboarding)/success";
 
     useEffect(() => {
-        if (status === "loading") return;
+        if (status === "loading" || status === "connection_error") return;
 
         if (status === "unauthenticated" && !inAuthGroup) {
             router.replace("/(auth)/welcome");
@@ -75,6 +84,31 @@ function AuthGateNavigator() {
                 <Text style={[typography.body, { color: colors.textSecondary, marginTop: 12 }]}>
                     Preparing WageTrack...
                 </Text>
+            </View>
+        );
+    }
+
+    if (status === "connection_error") {
+        return (
+            <View
+                className="flex-1 justify-center px-5"
+                style={{ backgroundColor: colors.background }}
+            >
+                <ErrorState
+                    title="Could not verify session"
+                    message={
+                        bootstrapError ??
+                        "Unable to reach the server. Check your internet connection and try again."
+                    }
+                    onRetry={() => void retryBootstrap()}
+                />
+                <View className="mt-4">
+                    <SecondaryButton
+                        label="Sign Out"
+                        tone="danger"
+                        onPress={() => void signOut()}
+                    />
+                </View>
             </View>
         );
     }

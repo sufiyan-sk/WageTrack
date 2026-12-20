@@ -23,6 +23,7 @@ export default function AddEmployeeScreen() {
         await Promise.all([
             queryClient.invalidateQueries({ queryKey: ["employees"] }),
             queryClient.invalidateQueries({ queryKey: ["company"] }),
+            queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] }),
         ]);
         router.replace({ pathname: "/employees/[id]", params: { id: created.id } });
     };

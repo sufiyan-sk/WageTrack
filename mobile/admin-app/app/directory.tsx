@@ -11,6 +11,7 @@ import {
     EmptyState,
     ErrorState,
     LoadingState,
+    PaginationBar,
     PrimaryButton,
     SearchBar,
     SummaryCard,
@@ -463,68 +464,14 @@ export default function EmployeeDirectoryScreen() {
                                 );
                             })}
 
-                            {/* Pagination Controls */}
-                            {employeesQuery.data &&
-                            (employeesQuery.data.previous || employeesQuery.data.next) ? (
-                                <View className="mt-2 flex-row items-center justify-between gap-3">
-                                    <TouchableOpacity
-                                        disabled={!employeesQuery.data.previous}
-                                        onPress={() => setPage((p) => Math.max(1, p - 1))}
-                                        style={{
-                                            paddingHorizontal: 14,
-                                            paddingVertical: 9,
-                                            borderRadius: borderRadius.md,
-                                            backgroundColor: employeesQuery.data.previous
-                                                ? colors.surface
-                                                : colors.surfaceMuted,
-                                            borderWidth: 1,
-                                            borderColor: colors.borderSubtle,
-                                            opacity: employeesQuery.data.previous ? 1 : 0.5,
-                                        }}
-                                    >
-                                        <Text
-                                            style={[
-                                                typography.caption,
-                                                { color: colors.primaryDark },
-                                            ]}
-                                        >
-                                            ← Previous
-                                        </Text>
-                                    </TouchableOpacity>
-                                    <Text
-                                        style={[
-                                            typography.caption,
-                                            { color: colors.textSecondary },
-                                        ]}
-                                    >
-                                        Page {page}
-                                    </Text>
-                                    <TouchableOpacity
-                                        disabled={!employeesQuery.data.next}
-                                        onPress={() => setPage((p) => p + 1)}
-                                        style={{
-                                            paddingHorizontal: 14,
-                                            paddingVertical: 9,
-                                            borderRadius: borderRadius.md,
-                                            backgroundColor: employeesQuery.data.next
-                                                ? colors.surface
-                                                : colors.surfaceMuted,
-                                            borderWidth: 1,
-                                            borderColor: colors.borderSubtle,
-                                            opacity: employeesQuery.data.next ? 1 : 0.5,
-                                        }}
-                                    >
-                                        <Text
-                                            style={[
-                                                typography.caption,
-                                                { color: colors.primaryDark },
-                                            ]}
-                                        >
-                                            Next →
-                                        </Text>
-                                    </TouchableOpacity>
-                                </View>
-                            ) : null}
+                            <PaginationBar
+                                page={page}
+                                hasPrevious={Boolean(employeesQuery.data?.previous)}
+                                hasNext={Boolean(employeesQuery.data?.next)}
+                                totalCount={employeesQuery.data?.count}
+                                onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+                                onNext={() => setPage((p) => p + 1)}
+                            />
 
                             <View className="mt-2">
                                 <PrimaryButton

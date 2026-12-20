@@ -36,6 +36,13 @@ class CompanySettingsSerializer(serializers.ModelSerializer[CompanySettings]):
         min_value=Decimal("0.50"),
         max_value=Decimal("24.00"),
     )
+    max_advance_recovery_percent = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+        max_value=Decimal("100.00"),
+        required=False,
+    )
 
     class Meta:
         model = CompanySettings
@@ -43,6 +50,8 @@ class CompanySettingsSerializer(serializers.ModelSerializer[CompanySettings]):
             "default_work_hours",
             "default_payment_schedule",
             "require_gps_for_employee_checkin",
+            "max_advance_recovery_percent",
+            "require_payment_reference",
         )
 
 

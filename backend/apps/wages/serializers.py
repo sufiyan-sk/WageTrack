@@ -9,8 +9,6 @@ from apps.wages.models import (
     CompensationTypeChoices,
     HalfDayPolicyChoices,
     OvertimePolicyChoices,
-    WageLedgerEntry,
-    WageTypeChoices,
     WorkingDayPolicyChoices,
 )
 
@@ -65,10 +63,21 @@ class CompensationProfileSerializer(serializers.ModelSerializer):
     def get_can_edit_in_place(self, obj: CompensationProfile) -> bool:
         if not obj.is_active or obj.effective_end_date is not None:
             return False
-        has_entries = getattr(obj, "_has_wage_entries", None)
-        if has_entries is None:
-            has_entries = obj.wage_entries.exists()
-        return not bool(has_entries)
+        has_locked = getattr(obj, "_has_locked_payroll", None)
+        if has_locked is None:
+            from apps.payroll.models import PayrollRecord, PayrollStatusChoices
+
+            has_locked = PayrollRecord.objects.filter(
+                company_id=obj.company_id,
+                employee_id=obj.employee_id,
+                period_end__gte=obj.effective_start_date,
+                status__in=[
+                    PayrollStatusChoices.FINALIZED,
+                    PayrollStatusChoices.PARTIALLY_PAID,
+                    PayrollStatusChoices.PAID,
+                ],
+            ).exists()
+        return not bool(has_locked)
 
 
 class CompensationProfileCreateSerializer(serializers.Serializer):
@@ -250,116 +259,3 @@ class CompensationProfileUpdateSerializer(serializers.Serializer):
     deduct_unpaid_absence = serializers.BooleanField(required=False)
     applicable_attendance_policy_id = serializers.UUIDField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True)
-
-
-class WageLedgerEntrySerializer(serializers.ModelSerializer):
-    employee_id = serializers.UUIDField(read_only=True)
-    employee_name = serializers.CharField(source="employee.full_name", read_only=True)
-    employee_code = serializers.CharField(source="employee.employee_code", read_only=True)
-    branch_id = serializers.UUIDField(read_only=True, allow_null=True)
-    branch_name = serializers.SerializerMethodField()
-    attendance_record_id = serializers.UUIDField(read_only=True, allow_null=True)
-    attendance_status = serializers.SerializerMethodField()
-    compensation_profile_id = serializers.UUIDField(read_only=True, allow_null=True)
-    reference_entry_id = serializers.UUIDField(read_only=True, allow_null=True)
-    outstanding_amount = serializers.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        read_only=True,
-    )
-    created_by_name = serializers.SerializerMethodField()
-
-    class Meta:
-        model = WageLedgerEntry
-        fields = [
-            "id",
-            "employee_id",
-            "employee_name",
-            "employee_code",
-            "branch_id",
-            "branch_name",
-            "attendance_record_id",
-            "attendance_status",
-            "compensation_profile_id",
-            "reference_entry_id",
-            "earning_date",
-            "period_start",
-            "period_end",
-            "wage_type",
-            "direction",
-            "quantity",
-            "rate",
-            "gross_amount",
-            "adjustments",
-            "final_amount",
-            "paid_amount",
-            "outstanding_amount",
-            "status",
-            "description",
-            "calculation_meta",
-            "created_by_name",
-            "created_at",
-            "updated_at",
-        ]
-
-    def get_branch_name(self, obj: WageLedgerEntry) -> str | None:
-        return obj.branch.name if obj.branch else None
-
-    def get_attendance_status(self, obj: WageLedgerEntry) -> str | None:
-        return obj.attendance_record.status if obj.attendance_record else None
-
-    def get_created_by_name(self, obj: WageLedgerEntry) -> str | None:
-        return obj.created_by.full_name if obj.created_by else None
-
-
-class WageGenerateSerializer(serializers.Serializer):
-    attendance_date = serializers.DateField(required=False)
-    date_from = serializers.DateField(required=False)
-    date_to = serializers.DateField(required=False)
-    month = serializers.RegexField(regex=r"^\d{4}-\d{2}$", required=False)
-    employee_id = serializers.UUIDField(required=False)
-    branch_id = serializers.UUIDField(required=False)
-    attendance_record_id = serializers.UUIDField(required=False)
-    include_monthly = serializers.BooleanField(required=False, default=False)
-    strict = serializers.BooleanField(required=False, default=False)
-
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        date_from = attrs.get("date_from")
-        date_to = attrs.get("date_to")
-        if date_from and date_to and date_to < date_from:
-            raise serializers.ValidationError(
-                {"date_to": ["End date cannot precede start date."]}
-            )
-        if date_from and not date_to:
-            attrs["date_to"] = date_from
-        elif date_to and not date_from:
-            attrs["date_from"] = date_to
-        return attrs
-
-
-class BonusDeductionCreateSerializer(serializers.Serializer):
-    employee_id = serializers.UUIDField()
-    branch_id = serializers.UUIDField(required=False, allow_null=True)
-    earning_date = serializers.DateField(required=False)
-    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
-    description = serializers.CharField(max_length=500)
-    idempotency_key = serializers.CharField(max_length=128, required=False, allow_blank=True)
-
-
-class WageRecalculateSerializer(serializers.Serializer):
-    attendance_record_id = serializers.UUIDField()
-    reason = serializers.CharField(max_length=500, required=False, default="")
-
-
-class EmployeeWageAdjustmentEntrySerializer(serializers.Serializer):
-    employee_id = serializers.UUIDField()
-    reference_entry_id = serializers.UUIDField(required=False, allow_null=True)
-    earning_date = serializers.DateField(required=False)
-    direction = serializers.ChoiceField(choices=["CREDIT", "DEBIT"])
-    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
-    wage_type = serializers.ChoiceField(
-        choices=[WageTypeChoices.ATTENDANCE_ADJUSTMENT, WageTypeChoices.REVERSAL],
-        required=False,
-        default=WageTypeChoices.ATTENDANCE_ADJUSTMENT,
-    )
-    description = serializers.CharField(max_length=500)
