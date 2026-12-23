@@ -25,6 +25,8 @@ import {
     StatusBadge,
 } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
+import { hasPermission } from "@/features/auth/permissions";
+import type { DateFormatOption } from "@/features/auth/types";
 import { companyApi } from "@/features/company/companyApi";
 import type { BranchItem } from "@/features/company/types";
 import { ApiClientError } from "@/lib/httpClient";
@@ -33,6 +35,7 @@ import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@
 export default function CompanySettingsScreen() {
     const queryClient = useQueryClient();
     const { user, refreshUser, signOut } = useAuth();
+    const canManageCompany = hasPermission(user, "company.settings.manage");
 
     const companyQuery = useQuery({
         queryKey: ["company", "current"],
@@ -46,8 +49,13 @@ export default function CompanySettingsScreen() {
 
     // Company & policy form state
     const [name, setName] = useState("");
+    const [industry, setIndustry] = useState("");
+    const [companyPhone, setCompanyPhone] = useState("");
+    const [companyEmail, setCompanyEmail] = useState("");
+    const [companyAddress, setCompanyAddress] = useState("");
     const [timezone, setTimezone] = useState("Asia/Kolkata");
     const [currencyCode, setCurrencyCode] = useState("INR");
+    const [dateFormat, setDateFormat] = useState<DateFormatOption>("DD/MM/YYYY");
     const [workHours, setWorkHours] = useState("8.00");
     const [workStart, setWorkStart] = useState("09:00:00");
     const [workEnd, setWorkEnd] = useState("18:00:00");
@@ -75,8 +83,13 @@ export default function CompanySettingsScreen() {
         const c = companyQuery.data;
         if (!c) return;
         setName(c.name);
+        setIndustry(c.industry ?? "");
+        setCompanyPhone(c.phone ?? "");
+        setCompanyEmail(c.email ?? "");
+        setCompanyAddress(c.address ?? "");
         setTimezone(c.timezone);
         setCurrencyCode(c.currency_code);
+        setDateFormat(c.settings?.date_format ?? "DD/MM/YYYY");
         setWorkHours(c.settings?.default_work_hours ?? "8.00");
         setWorkStart(c.attendance_policy?.work_start_time ?? "09:00:00");
         setWorkEnd(c.attendance_policy?.work_end_time ?? "18:00:00");
@@ -90,12 +103,17 @@ export default function CompanySettingsScreen() {
         mutationFn: () =>
             companyApi.updateCurrentCompany({
                 name: name.trim(),
+                industry: industry.trim(),
+                phone: companyPhone.trim(),
+                email: companyEmail.trim(),
+                address: companyAddress.trim(),
                 timezone: timezone.trim(),
                 currency_code: currencyCode.trim().toUpperCase(),
                 settings: {
                     default_work_hours: workHours.trim() || "8.00",
                     max_advance_recovery_percent: maxAdvanceRecoveryPct.trim() || "50.00",
                     require_payment_reference: requirePaymentRef,
+                    date_format: dateFormat,
                 },
                 attendance_policy: {
                     work_start_time: workStart.trim(),
@@ -262,13 +280,71 @@ export default function CompanySettingsScreen() {
                                 <Text
                                     style={[typography.sectionTitle, { color: colors.primaryDark }]}
                                 >
-                                    Company & Regional Settings
+                                    Company &amp; Regional Settings
                                 </Text>
+
+                                {!canManageCompany ? (
+                                    <View
+                                        className="p-3"
+                                        style={{
+                                            borderRadius: borderRadius.md,
+                                            backgroundColor: colors.primarySoft,
+                                        }}
+                                    >
+                                        <Text
+                                            style={[
+                                                typography.caption,
+                                                { color: colors.primaryDark },
+                                            ]}
+                                        >
+                                            View-only mode. Contact your Company Owner for Company
+                                            Settings edit permission.
+                                        </Text>
+                                    </View>
+                                ) : null}
 
                                 <FormInput
                                     label="Company Name *"
                                     value={name}
                                     onChangeText={setName}
+                                    editable={canManageCompany}
+                                />
+
+                                <FormInput
+                                    label="Industry / Business Type"
+                                    value={industry}
+                                    onChangeText={setIndustry}
+                                    editable={canManageCompany}
+                                    placeholder="e.g. Construction, Manufacturing"
+                                />
+
+                                <View className="flex-row gap-3">
+                                    <View className="min-w-0 flex-1">
+                                        <FormInput
+                                            label="Company Phone"
+                                            value={companyPhone}
+                                            onChangeText={setCompanyPhone}
+                                            editable={canManageCompany}
+                                            keyboardType="phone-pad"
+                                        />
+                                    </View>
+                                    <View className="min-w-0 flex-1">
+                                        <FormInput
+                                            label="Company Email"
+                                            value={companyEmail}
+                                            onChangeText={setCompanyEmail}
+                                            editable={canManageCompany}
+                                            autoCapitalize="none"
+                                            keyboardType="email-address"
+                                        />
+                                    </View>
+                                </View>
+
+                                <FormInput
+                                    label="Registered Address"
+                                    value={companyAddress}
+                                    onChangeText={setCompanyAddress}
+                                    editable={canManageCompany}
                                 />
 
                                 <View className="flex-row gap-3">
@@ -277,6 +353,7 @@ export default function CompanySettingsScreen() {
                                             label="Currency Code *"
                                             value={currencyCode}
                                             onChangeText={setCurrencyCode}
+                                            editable={canManageCompany}
                                             autoCapitalize="characters"
                                             placeholder="INR"
                                         />
@@ -286,9 +363,60 @@ export default function CompanySettingsScreen() {
                                             label="Timezone *"
                                             value={timezone}
                                             onChangeText={setTimezone}
+                                            editable={canManageCompany}
                                             autoCapitalize="none"
                                             placeholder="Asia/Kolkata"
                                         />
+                                    </View>
+                                </View>
+
+                                <View>
+                                    <Text
+                                        style={[
+                                            typography.caption,
+                                            { color: colors.textSecondary, marginBottom: 6 },
+                                        ]}
+                                    >
+                                        Company Date Format
+                                    </Text>
+                                    <View className="flex-row gap-2">
+                                        {(
+                                            ["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"] as DateFormatOption[]
+                                        ).map((fmt) => {
+                                            const active = dateFormat === fmt;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={fmt}
+                                                    disabled={!canManageCompany}
+                                                    onPress={() => setDateFormat(fmt)}
+                                                    className="flex-1 items-center py-2"
+                                                    style={{
+                                                        borderRadius: borderRadius.md,
+                                                        backgroundColor: active
+                                                            ? colors.primarySoft
+                                                            : colors.background,
+                                                        borderWidth: 1,
+                                                        borderColor: active
+                                                            ? colors.primary
+                                                            : colors.borderSubtle,
+                                                    }}
+                                                >
+                                                    <Text
+                                                        style={[
+                                                            typography.caption,
+                                                            {
+                                                                fontWeight: "700",
+                                                                color: active
+                                                                    ? colors.primaryDark
+                                                                    : colors.textSecondary,
+                                                            },
+                                                        ]}
+                                                    >
+                                                        {fmt}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
                                     </View>
                                 </View>
 
@@ -399,15 +527,17 @@ export default function CompanySettingsScreen() {
                                     </View>
                                 ) : null}
 
-                                <PrimaryButton
-                                    label="Save Company Settings"
-                                    icon="save-outline"
-                                    loading={saveCompanyMutation.isPending}
-                                    onPress={() => {
-                                        setCompanyFeedback(null);
-                                        saveCompanyMutation.mutate();
-                                    }}
-                                />
+                                {canManageCompany ? (
+                                    <PrimaryButton
+                                        label="Save Company Settings"
+                                        icon="save-outline"
+                                        loading={saveCompanyMutation.isPending}
+                                        onPress={() => {
+                                            setCompanyFeedback(null);
+                                            saveCompanyMutation.mutate();
+                                        }}
+                                    />
+                                ) : null}
                             </View>
 
                             {/* Branch Management Section */}
@@ -415,29 +545,31 @@ export default function CompanySettingsScreen() {
                                 <Text style={[typography.sectionTitle, { color: colors.textMain }]}>
                                     Branches ({branches.length})
                                 </Text>
-                                <TouchableOpacity
-                                    onPress={() => openBranchEditor("new")}
-                                    activeOpacity={0.8}
-                                    className="flex-row items-center gap-1 px-3 py-1.5"
-                                    style={{
-                                        borderRadius: borderRadius.pill,
-                                        backgroundColor: colors.primarySoft,
-                                    }}
-                                >
-                                    <Ionicons
-                                        name="add-circle-outline"
-                                        size={iconSizes.sm}
-                                        color={colors.primary}
-                                    />
-                                    <Text
-                                        style={[
-                                            typography.caption,
-                                            { color: colors.primaryDark, fontWeight: "700" },
-                                        ]}
+                                {canManageCompany ? (
+                                    <TouchableOpacity
+                                        onPress={() => openBranchEditor("new")}
+                                        activeOpacity={0.8}
+                                        className="flex-row items-center gap-1 px-3 py-1.5"
+                                        style={{
+                                            borderRadius: borderRadius.pill,
+                                            backgroundColor: colors.primarySoft,
+                                        }}
                                     >
-                                        Add Branch
-                                    </Text>
-                                </TouchableOpacity>
+                                        <Ionicons
+                                            name="add-circle-outline"
+                                            size={iconSizes.sm}
+                                            color={colors.primary}
+                                        />
+                                        <Text
+                                            style={[
+                                                typography.caption,
+                                                { color: colors.primaryDark, fontWeight: "700" },
+                                            ]}
+                                        >
+                                            Add Branch
+                                        </Text>
+                                    </TouchableOpacity>
+                                ) : null}
                             </View>
 
                             {editingBranch ? (
@@ -579,51 +711,55 @@ export default function CompanySettingsScreen() {
                                             />
                                         </View>
 
-                                        <View className="mt-3 flex-row items-center gap-2.5">
-                                            <TouchableOpacity
-                                                onPress={() => openBranchEditor(branch)}
-                                                style={{
-                                                    paddingHorizontal: 12,
-                                                    paddingVertical: 6,
-                                                    borderRadius: borderRadius.md,
-                                                    backgroundColor: colors.primarySoft,
-                                                }}
-                                            >
-                                                <Text
-                                                    style={[
-                                                        typography.micro,
-                                                        { color: colors.primaryDark },
-                                                    ]}
+                                        {canManageCompany ? (
+                                            <View className="mt-3 flex-row items-center gap-2.5">
+                                                <TouchableOpacity
+                                                    onPress={() => openBranchEditor(branch)}
+                                                    style={{
+                                                        paddingHorizontal: 12,
+                                                        paddingVertical: 6,
+                                                        borderRadius: borderRadius.md,
+                                                        backgroundColor: colors.primarySoft,
+                                                    }}
                                                 >
-                                                    Edit
-                                                </Text>
-                                            </TouchableOpacity>
-                                            <TouchableOpacity
-                                                disabled={toggleBranchMutation.isPending}
-                                                onPress={() => setPendingToggleBranch(branch)}
-                                                style={{
-                                                    paddingHorizontal: 12,
-                                                    paddingVertical: 6,
-                                                    borderRadius: borderRadius.md,
-                                                    backgroundColor: branch.is_active
-                                                        ? colors.warningSoft
-                                                        : colors.successSoft,
-                                                }}
-                                            >
-                                                <Text
-                                                    style={[
-                                                        typography.micro,
-                                                        {
-                                                            color: branch.is_active
-                                                                ? colors.warning
-                                                                : "#1B8A56",
-                                                        },
-                                                    ]}
+                                                    <Text
+                                                        style={[
+                                                            typography.micro,
+                                                            { color: colors.primaryDark },
+                                                        ]}
+                                                    >
+                                                        Edit
+                                                    </Text>
+                                                </TouchableOpacity>
+                                                <TouchableOpacity
+                                                    disabled={toggleBranchMutation.isPending}
+                                                    onPress={() => setPendingToggleBranch(branch)}
+                                                    style={{
+                                                        paddingHorizontal: 12,
+                                                        paddingVertical: 6,
+                                                        borderRadius: borderRadius.md,
+                                                        backgroundColor: branch.is_active
+                                                            ? colors.warningSoft
+                                                            : colors.successSoft,
+                                                    }}
                                                 >
-                                                    {branch.is_active ? "Deactivate" : "Activate"}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        </View>
+                                                    <Text
+                                                        style={[
+                                                            typography.micro,
+                                                            {
+                                                                color: branch.is_active
+                                                                    ? colors.warning
+                                                                    : "#1B8A56",
+                                                            },
+                                                        ]}
+                                                    >
+                                                        {branch.is_active
+                                                            ? "Deactivate"
+                                                            : "Activate"}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                        ) : null}
                                     </View>
                                 ))}
                             </View>

@@ -1,0 +1,17 @@
+WageTrack — Attendance & Salary Tracker
+
+Hello {{ invitee_name }},
+
+{{ inviter_name }} has invited you to join {{ company_name }} on WageTrack Admin as {{ role_label }}.
+
+Open the invitation link or paste the invitation token inside the WageTrack Admin app (Accept Invitation):
+
+    Link: {{ invite_link }}
+    Token: {{ invite_token }}
+
+This invitation expires in {{ expiry_hours }} hours.
+
+SECURITY WARNING:
+This invitation grants administrative access only to {{ company_name }}. Never share your invitation link or token with anyone else.
+
+If you did not expect this invitation, you can safely ignore this email.

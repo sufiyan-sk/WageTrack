@@ -8,7 +8,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsCompanyAdmin, resolve_company_membership
+from apps.accounts.permissions import HasCompanyPermission, resolve_company_membership
 from apps.common.pagination import StandardResultsSetPagination
 from apps.employees.serializers import (
     EmployeeCreateSerializer,
@@ -38,7 +38,11 @@ def _parse_optional_uuid(raw: str) -> UUID | None:
 
 
 class EmployeeListCreateView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions_by_method = {
+        "GET": ("employees.view",),
+        "POST": ("employees.create",),
+    }
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     @extend_schema(
@@ -88,7 +92,12 @@ class EmployeeListCreateView(APIView):
 
 
 class EmployeeDetailView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions_by_method = {
+        "GET": ("employees.view",),
+        "PATCH": ("employees.edit",),
+        "PUT": ("employees.edit",),
+    }
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     @extend_schema(
@@ -131,7 +140,8 @@ class EmployeeDetailView(APIView):
 
 
 class EmployeeStatusView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("employees.delete",)
 
     @extend_schema(
         summary="Activate, deactivate, or terminate an employee",
@@ -161,7 +171,8 @@ class EmployeeStatusView(APIView):
 
 
 class EmployeeHistoryView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("employees.view",)
 
     @extend_schema(
         summary="List employment history events for an employee",

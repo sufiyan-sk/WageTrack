@@ -25,6 +25,7 @@ PURPOSE_DESCRIPTIONS = {
     OTPPurposeChoices.SIGNUP: "verify your email and create your WageTrack company account",
     OTPPurposeChoices.LOGIN: "sign in to your WageTrack account",
     OTPPurposeChoices.EMAIL_CHANGE: "confirm your new WageTrack email address",
+    OTPPurposeChoices.PHONE_CHANGE: "confirm your new WageTrack phone number",
 }
 
 TEMPLATE_DIR = Path(settings.BASE_DIR) / "templates" / "emails"
@@ -112,4 +113,72 @@ def dispatch_otp_email(
         purpose=purpose,
         greeting_name=greeting_name,
         expiry_minutes=expiry_minutes,
+    )
+
+
+def send_invitation_email_sync(
+    *,
+    recipient_email: str,
+    invitee_name: str,
+    inviter_name: str,
+    company_name: str,
+    role_label: str,
+    invite_token: str,
+    invite_link: str,
+    expiry_hours: int = 72,
+) -> None:
+    """Send responsive HTML + text admin invitation email without logging secrets."""
+    context = {
+        "invitee_name": invitee_name or "there",
+        "inviter_name": inviter_name or "A Company Administrator",
+        "company_name": company_name,
+        "role_label": role_label,
+        "invite_token": invite_token,
+        "invite_link": invite_link,
+        "expiry_hours": str(expiry_hours),
+    }
+    subject = f"Invitation to join {company_name} on WageTrack Admin"
+    text_body = _render_email_template("admin_invitation.txt", context, escape_html=False)
+    html_body = _render_email_template("admin_invitation.html", context, escape_html=True)
+
+    message = EmailMultiAlternatives(
+        subject=subject,
+        body=text_body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[recipient_email],
+    )
+    message.attach_alternative(html_body, "text/html")
+    try:
+        message.send(fail_silently=False)
+    except (OSError, smtplib.SMTPException) as exc:
+        logger.warning(
+            "Failed to send admin invitation email (host=%s, error=%s)",
+            getattr(settings, "EMAIL_HOST", ""),
+            type(exc).__name__,
+        )
+        raise EmailDeliveryError() from exc
+
+    logger.info("Dispatched admin invitation email for company=%s", company_name)
+
+
+def dispatch_invitation_email(
+    *,
+    recipient_email: str,
+    invitee_name: str,
+    inviter_name: str,
+    company_name: str,
+    role_label: str,
+    invite_token: str,
+    invite_link: str,
+    expiry_hours: int = 72,
+) -> None:
+    send_invitation_email_sync(
+        recipient_email=recipient_email,
+        invitee_name=invitee_name,
+        inviter_name=inviter_name,
+        company_name=company_name,
+        role_label=role_label,
+        invite_token=invite_token,
+        invite_link=invite_link,
+        expiry_hours=expiry_hours,
     )

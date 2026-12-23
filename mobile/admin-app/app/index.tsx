@@ -194,7 +194,9 @@ export default function AdminHomeDashboardScreen() {
                     title={`Hello, ${adminName}`}
                     {...(companyName ? { subtitle: companyName } : {})}
                     avatarName={dashboard?.admin.full_name ?? user?.full_name ?? "Admin"}
+                    avatarImageUri={user?.profile_image_url ?? null}
                     avatarStatusColor={colors.success}
+                    onAvatarPress={() => router.push("/admin-profile")}
                     actions={[
                         {
                             icon: "notifications-outline",
@@ -203,9 +205,9 @@ export default function AdminHomeDashboardScreen() {
                             onPress: () => setAlertsModalVisible(true),
                         },
                         {
-                            icon: "person-outline",
-                            accessibilityLabel: "Admin profile and company settings",
-                            onPress: () => router.push("/company-settings"),
+                            icon: "settings-outline",
+                            accessibilityLabel: "Open settings",
+                            onPress: () => router.push("/settings"),
                         },
                     ]}
                 />

@@ -1,7 +1,7 @@
 from drf_spectacular.utils import extend_schema
 from rest_framework.generics import ListAPIView
 
-from apps.accounts.permissions import IsCompanyAdmin, resolve_company_membership
+from apps.accounts.permissions import HasCompanyPermission, resolve_company_membership
 from apps.audit.models import AuditLog
 from apps.audit.serializers import AuditLogSerializer
 
@@ -11,7 +11,8 @@ from apps.audit.serializers import AuditLogSerializer
     tags=["Admin Audit"],
 )
 class AdminAuditLogListView(ListAPIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("reports.view",)
     serializer_class = AuditLogSerializer
     filterset_fields = ("action", "entity_type", "actor_role")
     ordering = ("-created_at",)

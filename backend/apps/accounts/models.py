@@ -6,6 +6,7 @@ from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
 
+from apps.accounts.constants import ALL_ADMIN_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS
 from apps.common.models import TimeStampedModel, UUIDModel
 
 
@@ -17,6 +18,8 @@ class LanguageChoices(models.TextChoices):
 class RoleChoices(models.TextChoices):
     COMPANY_OWNER = "COMPANY_OWNER", "Company Owner"
     ADMIN = "ADMIN", "Admin"
+    MANAGER = "MANAGER", "Manager"
+    ACCOUNTANT = "ACCOUNTANT", "Accountant"
     EMPLOYEE = "EMPLOYEE", "Employee"
 
 
@@ -33,10 +36,49 @@ class MembershipStatusChoices(models.TextChoices):
     INVITED = "INVITED", "Invited"
 
 
+class InvitationStatusChoices(models.TextChoices):
+    PENDING = "PENDING", "Pending"
+    ACCEPTED = "ACCEPTED", "Accepted"
+    EXPIRED = "EXPIRED", "Expired"
+    REVOKED = "REVOKED", "Revoked"
+
+
 class OTPPurposeChoices(models.TextChoices):
     SIGNUP = "SIGNUP", "Signup"
     LOGIN = "LOGIN", "Login"
     EMAIL_CHANGE = "EMAIL_CHANGE", "Email Change"
+    PHONE_CHANGE = "PHONE_CHANGE", "Phone Change"
+
+
+class ThemeModeChoices(models.TextChoices):
+    LIGHT = "LIGHT", "Light"
+    DARK = "DARK", "Dark"
+    SYSTEM = "SYSTEM", "System Default"
+
+
+class DateFormatChoices(models.TextChoices):
+    DD_MMM_YYYY = "DD MMM YYYY", "20 Dec 2026"
+    YYYY_MM_DD = "YYYY-MM-DD", "2026-12-20"
+    MM_DD_YYYY = "MM/DD/YYYY", "12/20/2026"
+
+
+class SupportReportTypeChoices(models.TextChoices):
+    BUG = "BUG", "Bug Report"
+    FEATURE = "FEATURE", "Feature Suggestion"
+    FEEDBACK = "FEEDBACK", "General Feedback"
+
+
+class BugSeverityChoices(models.TextChoices):
+    LOW = "LOW", "Low"
+    MEDIUM = "MEDIUM", "Medium"
+    HIGH = "HIGH", "High"
+    CRITICAL = "CRITICAL", "Critical"
+
+
+class SupportReportStatusChoices(models.TextChoices):
+    OPEN = "OPEN", "Open"
+    IN_REVIEW = "IN_REVIEW", "In Review"
+    RESOLVED = "RESOLVED", "Resolved"
 
 
 class OnboardingStepChoices(models.TextChoices):
@@ -210,12 +252,23 @@ class CompanyMembership(UUIDModel, TimeStampedModel):
         choices=RoleChoices.choices,
         default=RoleChoices.EMPLOYEE,
     )
+    permissions = models.JSONField(default=list, blank=True)
     status = models.CharField(
         max_length=20,
         choices=MembershipStatusChoices.choices,
         default=MembershipStatusChoices.ACTIVE,
     )
     is_active = models.BooleanField(default=True)
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="sent_memberships",
+    )
+    invitation_status = models.CharField(max_length=20, blank=True, default="")
+    membership_version = models.PositiveIntegerField(default=1)
+    last_active_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "accounts_companymembership"
@@ -233,7 +286,23 @@ class CompanyMembership(UUIDModel, TimeStampedModel):
             ),
         ]
 
+    @property
+    def effective_permissions(self) -> list[str]:
+        if self.role == RoleChoices.COMPANY_OWNER:
+            return list(ALL_ADMIN_PERMISSIONS)
+        if self.role == RoleChoices.EMPLOYEE:
+            return []
+        if isinstance(self.permissions, list):
+            return [str(p) for p in self.permissions]
+        return list(DEFAULT_ROLE_PERMISSIONS.get(self.role, []))
+
     def save(self, *args: Any, **kwargs: Any) -> None:
+        if self.role == RoleChoices.COMPANY_OWNER:
+            self.permissions = list(ALL_ADMIN_PERMISSIONS)
+        elif self.role == RoleChoices.EMPLOYEE:
+            self.permissions = []
+        elif self._state.adding and not self.permissions:
+            self.permissions = list(DEFAULT_ROLE_PERMISSIONS.get(self.role, []))
         if self.status != MembershipStatusChoices.ACTIVE:
             self.is_active = False
         elif not self.is_active:
@@ -332,3 +401,196 @@ class PasswordResetToken(UUIDModel, TimeStampedModel):
 
     def __str__(self) -> str:
         return f"PasswordResetToken({self.user_id}, used={self.used_at is not None})"
+
+
+class CompanyInvitation(UUIDModel, TimeStampedModel):
+    """Expiring invitation granting admin access to a specific company."""
+
+    company = models.ForeignKey(
+        "companies.Company",
+        on_delete=models.RESTRICT,
+        related_name="invitations",
+    )
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.RESTRICT,
+        related_name="issued_invitations",
+    )
+    email = models.EmailField(max_length=255, db_index=True)
+    phone = models.CharField(max_length=20, blank=True, default="")
+    full_name = models.CharField(max_length=150)
+    role = models.CharField(
+        max_length=20,
+        choices=RoleChoices.choices,
+        default=RoleChoices.ADMIN,
+    )
+    permissions = models.JSONField(default=list, blank=True)
+    token_hash = models.CharField(max_length=64, unique=True)
+    status = models.CharField(
+        max_length=20,
+        choices=InvitationStatusChoices.choices,
+        default=InvitationStatusChoices.PENDING,
+    )
+    expires_at = models.DateTimeField()
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="accepted_invitations",
+    )
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="revoked_invitations",
+    )
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    resend_count = models.PositiveSmallIntegerField(default=0)
+    last_sent_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "accounts_companyinvitation"
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                "company",
+                Lower("email"),
+                condition=Q(status=InvitationStatusChoices.PENDING),
+                name="accounts_invitation_unique_pending_email",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["company", "status"], name="idx_invite_company_status"),
+            models.Index(fields=["expires_at"], name="idx_invite_expires_at"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Invite({self.email} -> {self.company.name} [{self.role}:{self.status}])"
+
+
+class UserSession(UUIDModel):
+    """Tracked login session/device for multi-device management and immediate revocation."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="sessions",
+    )
+    active_company = models.ForeignKey(
+        "companies.Company",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="active_sessions",
+    )
+    refresh_jti = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    device_name = models.CharField(max_length=120, blank=True, default="")
+    platform = models.CharField(max_length=32, blank=True, default="")
+    os_version = models.CharField(max_length=64, blank=True, default="")
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=255, blank=True, default="")
+    last_active_at = models.DateTimeField(auto_now=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = "accounts_usersession"
+        ordering = ("-last_active_at", "-created_at")
+        indexes = [
+            models.Index(fields=["user", "revoked_at"], name="idx_session_user_revoked"),
+            models.Index(
+                fields=["user", "active_company", "revoked_at"],
+                name="idx_session_user_comp",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Session({self.user_id}, {self.platform or 'unknown'})"
+
+
+class UserPreferences(UUIDModel, TimeStampedModel):
+    """Per-user notification, appearance, and date-format preferences."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="preferences",
+    )
+    notify_attendance = models.BooleanField(default=True)
+    notify_employees = models.BooleanField(default=True)
+    notify_salary_payments = models.BooleanField(default=True)
+    notify_advances_bonuses = models.BooleanField(default=True)
+    notify_account_alerts = models.BooleanField(default=True)
+    notify_admin_invitations = models.BooleanField(default=True)
+    theme_mode = models.CharField(
+        max_length=10,
+        choices=ThemeModeChoices.choices,
+        default=ThemeModeChoices.LIGHT,
+    )
+    date_format = models.CharField(
+        max_length=20,
+        choices=DateFormatChoices.choices,
+        default=DateFormatChoices.DD_MMM_YYYY,
+    )
+
+    class Meta:
+        db_table = "accounts_userpreferences"
+
+    def __str__(self) -> str:
+        return f"Preferences({self.user_id})"
+
+
+class SupportFeedbackReport(UUIDModel, TimeStampedModel):
+    """User-submitted bug reports, feature suggestions, and feedback scoped to company & user."""
+
+    report_code = models.CharField(max_length=32, unique=True)
+    report_type = models.CharField(
+        max_length=16,
+        choices=SupportReportTypeChoices.choices,
+        default=SupportReportTypeChoices.BUG,
+    )
+    company = models.ForeignKey(
+        "companies.Company",
+        on_delete=models.RESTRICT,
+        related_name="support_reports",
+    )
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.RESTRICT,
+        related_name="support_reports",
+    )
+    title = models.CharField(max_length=160)
+    description = models.TextField()
+    category = models.CharField(max_length=64, blank=True, default="GENERAL")
+    severity = models.CharField(
+        max_length=16,
+        choices=BugSeverityChoices.choices,
+        blank=True,
+        default="",
+    )
+    attachment = models.FileField(upload_to="support_reports/", null=True, blank=True)
+    app_version = models.CharField(max_length=32, blank=True, default="")
+    device_info = models.CharField(max_length=120, blank=True, default="")
+    os_info = models.CharField(max_length=64, blank=True, default="")
+    current_screen = models.CharField(max_length=120, blank=True, default="")
+    status = models.CharField(
+        max_length=16,
+        choices=SupportReportStatusChoices.choices,
+        default=SupportReportStatusChoices.OPEN,
+    )
+
+    class Meta:
+        db_table = "accounts_supportfeedbackreport"
+        ordering = ("-created_at",)
+        indexes = [
+            models.Index(
+                fields=["company", "submitted_by", "-created_at"],
+                name="idx_support_company_user",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.report_code} ({self.report_type})"

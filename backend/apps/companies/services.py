@@ -7,6 +7,7 @@ from django.db.models import Count, Q, QuerySet
 from django.utils.text import slugify
 from rest_framework.exceptions import NotFound, ValidationError
 
+from apps.accounts.constants import ADMIN_ACCESS_ROLES, ALL_ADMIN_PERMISSIONS
 from apps.accounts.models import (
     AccountStatusChoices,
     CompanyMembership,
@@ -24,7 +25,7 @@ from apps.companies.models import (
     CompanyStatusChoices,
 )
 
-ADMIN_ROLES = {RoleChoices.COMPANY_OWNER, RoleChoices.ADMIN}
+ADMIN_ROLES = set(ADMIN_ACCESS_ROLES)
 
 
 def _generate_unique_slug(name: str) -> str:
@@ -113,6 +114,7 @@ def create_company_for_user(
         company=company,
         user=user,
         role=RoleChoices.COMPANY_OWNER,
+        permissions=list(ALL_ADMIN_PERMISSIONS),
         status=MembershipStatusChoices.ACTIVE,
         is_active=True,
     )

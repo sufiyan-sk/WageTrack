@@ -201,6 +201,16 @@ export default function LoginScreen() {
                 </TouchableOpacity>
             </View>
 
+            <TouchableOpacity
+                onPress={() => router.push("/(auth)/accept-invite")}
+                activeOpacity={0.75}
+                className="mt-3 items-center py-1.5"
+            >
+                <Text style={[typography.caption, { color: colors.primary, fontWeight: "600" }]}>
+                    Invited as a company admin? Accept Invitation
+                </Text>
+            </TouchableOpacity>
+
             <Modal
                 visible={forgotOpen}
                 transparent

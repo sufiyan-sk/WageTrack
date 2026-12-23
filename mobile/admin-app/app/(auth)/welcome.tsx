@@ -61,6 +61,15 @@ export default function WelcomeScreen() {
                     icon="person-add-outline"
                     onPress={() => router.push("/(auth)/signup")}
                 />
+                <TouchableOpacity
+                    onPress={() => router.push("/(auth)/accept-invite")}
+                    activeOpacity={0.75}
+                    className="items-center py-2"
+                >
+                    <Text style={[typography.bodyMedium, { color: colors.primary }]}>
+                        Have a team invitation link or code? Accept Invite
+                    </Text>
+                </TouchableOpacity>
             </View>
 
             <View className="mt-8 flex-row items-center justify-center gap-3">

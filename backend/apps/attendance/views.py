@@ -8,7 +8,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsCompanyAdmin, resolve_company_membership
+from apps.accounts.permissions import HasCompanyPermission, resolve_company_membership
 from apps.attendance.serializers import (
     AttendanceCorrectionLogSerializer,
     AttendanceCorrectionSerializer,
@@ -50,7 +50,8 @@ def _parse_optional_date(raw: str, field: str) -> date | None:
 
 
 class AttendanceListView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("attendance.view",)
 
     @extend_schema(
         summary="List daily attendance roster (including NOT_MARKED) or date-range records",
@@ -111,7 +112,8 @@ class AttendanceListView(APIView):
 
 
 class ManualAttendanceCreateView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("attendance.mark",)
 
     @extend_schema(
         summary="Mark individual manual attendance with optional check-in/out and break",
@@ -138,7 +140,8 @@ class ManualAttendanceCreateView(APIView):
 
 
 class BulkAttendanceCreateView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("attendance.mark",)
 
     @extend_schema(
         summary="Bulk mark NOT_MARKED employees without overwriting existing attendance",
@@ -161,7 +164,11 @@ class BulkAttendanceCreateView(APIView):
 
 
 class AttendanceDetailCorrectionView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions_by_method = {
+        "GET": ("attendance.view",),
+        "PATCH": ("attendance.edit",),
+    }
 
     @extend_schema(
         summary="Retrieve attendance record details with event and correction history",
@@ -199,7 +206,8 @@ class AttendanceDetailCorrectionView(APIView):
 
 
 class AttendanceEventsView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("attendance.view",)
 
     @extend_schema(
         summary="List immutable event history and correction logs for an attendance record",
@@ -228,7 +236,8 @@ class AttendanceEventsView(APIView):
 
 
 class EmployeeAttendanceHistoryView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("attendance.view",)
 
     @extend_schema(
         summary="Retrieve employee attendance history and monthly summary",

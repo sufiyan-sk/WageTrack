@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Any
 from uuid import UUID
 
 from django.db.models import Q
@@ -11,10 +12,13 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import (
     ADMIN_ROLES,
+    HasCompanyPermission,
     IsCompanyAdmin,
     IsCompanyMember,
+    has_company_permission,
     resolve_company_membership,
 )
+from apps.audit.services import record_audit_event
 from apps.common.pagination import StandardResultsSetPagination
 from apps.employees.models import EmployeeProfile
 from apps.payroll.dashboard_service import get_admin_dashboard_summary
@@ -71,10 +75,25 @@ def _is_company_admin(request: Request) -> bool:
     membership = resolve_company_membership(request)
     if membership is None:
         return False
-    return (
-        membership.role in ADMIN_ROLES
-        and getattr(request.user, "role", None) in ADMIN_ROLES
-    )
+    return membership.role in ADMIN_ROLES
+
+
+def _require_company_permission(
+    membership: Any,
+    permission_key: str,
+    request: Request,
+) -> None:
+    if not has_company_permission(membership, permission_key):
+        record_audit_event(
+            action="AUTH_ACCESS_DENIED",
+            entity_type="PermissionCheck",
+            company=membership.company,
+            actor=request.user,
+            actor_role=membership.role,
+            reason=f"Missing required permission(s): {permission_key}",
+            request=request,
+        )
+        raise PermissionDenied(f"You do not have permission ({permission_key}) for this action.")
 
 
 def _resolve_read_employee_scope(
@@ -82,10 +101,11 @@ def _resolve_read_employee_scope(
     requested_employee_id: UUID | None = None,
 ) -> UUID | None:
     """Admins see company-wide (or filtered) records; EMPLOYEE users see only their own."""
-    if _is_company_admin(request):
-        return requested_employee_id
     membership = resolve_company_membership(request)
     assert membership is not None
+    if _is_company_admin(request):
+        _require_company_permission(membership, "wages.view", request)
+        return requested_employee_id
     own_emp = EmployeeProfile.objects.filter(
         company=membership.company, user=request.user
     ).first()
@@ -186,6 +206,12 @@ class FinancialTransactionListCreateView(APIView):
         assert membership is not None
         serializer = CreateFinancialTransactionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        req_perm = (
+            "advances.create"
+            if serializer.validated_data["transaction_type"] == TransactionTypeChoices.ADVANCE
+            else "bonuses.create"
+        )
+        _require_company_permission(membership, req_perm, request)
         tx, is_replay = create_financial_transaction(
             company=membership.company,
             actor=request.user,  # type: ignore[arg-type]
@@ -236,6 +262,21 @@ class FinancialTransactionReverseView(APIView):
     def post(self, request: Request, transaction_id: UUID) -> Response:
         membership = resolve_company_membership(request)
         assert membership is not None
+        existing_tx = EmployeeFinancialTransaction.objects.filter(
+            company=membership.company, id=transaction_id
+        ).first()
+        if existing_tx is not None:
+            req_perm = (
+                "advances.create"
+                if existing_tx.transaction_type == TransactionTypeChoices.ADVANCE
+                else "bonuses.create"
+            )
+            _require_company_permission(membership, req_perm, request)
+        elif not (
+            has_company_permission(membership, "advances.create")
+            or has_company_permission(membership, "bonuses.create")
+        ):
+            _require_company_permission(membership, "advances.create", request)
         serializer = ReverseReasonSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         orig, rev = reverse_financial_transaction(
@@ -409,7 +450,8 @@ class PayrollListView(APIView):
 
 
 class PayrollPreviewView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("wages.view",)
 
     @extend_schema(
         summary="Preview or refresh a DRAFT payroll snapshot with proposed advance recovery",
@@ -450,7 +492,8 @@ class PayrollPreviewView(APIView):
 
 
 class PayrollFinalizeView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("salary_payments.create",)
 
     @extend_schema(
         summary="Finalize a payroll record, posting immutable snapshot and advance recoveries",
@@ -483,9 +526,11 @@ class PayrollFinalizeView(APIView):
 
 
 class SalaryPaymentListCreateView(APIView):
+    required_permissions = ("salary_payments.create",)
+
     def get_permissions(self):
         if self.request.method == "POST":
-            return [IsCompanyAdmin()]
+            return [HasCompanyPermission()]
         return [IsCompanyMember()]
 
     @extend_schema(
@@ -552,7 +597,8 @@ class SalaryPaymentListCreateView(APIView):
 
 
 class SalaryPaymentReverseView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("salary_payments.create",)
 
     @extend_schema(
         summary="Reverse a salary payment and restore payroll remaining payable balance",
@@ -581,7 +627,8 @@ class SalaryPaymentReverseView(APIView):
 
 
 class AdminDashboardSummaryView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("reports.view",)
 
     @extend_schema(
         summary=(

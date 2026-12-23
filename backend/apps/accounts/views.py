@@ -251,8 +251,27 @@ class LogoutView(APIView):
         return Response({"detail": "Successfully logged out."}, status=status.HTTP_200_OK)
 
 
+def _absolutize_media_url(value: str | None, request: Request) -> str | None:
+    if value and isinstance(value, str) and value.startswith("/"):
+        return request.build_absolute_uri(value)
+    return value
+
+
+def _absolutize_profile_payload(payload: dict, request: Request) -> dict:
+    if payload.get("profile_image_url"):
+        payload["profile_image_url"] = _absolutize_media_url(payload["profile_image_url"], request)
+    company = payload.get("company")
+    if isinstance(company, dict) and company.get("logo_url"):
+        company["logo_url"] = _absolutize_media_url(company["logo_url"], request)
+    for item in payload.get("memberships") or []:
+        if isinstance(item, dict) and item.get("logo_url"):
+            item["logo_url"] = _absolutize_media_url(item["logo_url"], request)
+    return payload
+
+
 class MeView(APIView):
     permission_classes = [IsFullAuthenticatedUser]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     @extend_schema(
         summary="Get current authenticated user profile",
@@ -265,7 +284,7 @@ class MeView(APIView):
             user=request.user,  # type: ignore[arg-type]
             membership=membership,
         )
-        return Response(payload, status=status.HTTP_200_OK)
+        return Response(_absolutize_profile_payload(payload, request), status=status.HTTP_200_OK)
 
     @extend_schema(
         summary="Update permitted personal profile fields",
@@ -282,10 +301,11 @@ class MeView(APIView):
             first_name=serializer.validated_data.get("first_name"),
             last_name=serializer.validated_data.get("last_name"),
             preferred_language=serializer.validated_data.get("preferred_language"),
+            profile_image=serializer.validated_data.get("profile_image"),
             membership=membership,
             request=request,
         )
-        return Response(payload, status=status.HTTP_200_OK)
+        return Response(_absolutize_profile_payload(payload, request), status=status.HTTP_200_OK)
 
 
 class ChangePasswordView(APIView):

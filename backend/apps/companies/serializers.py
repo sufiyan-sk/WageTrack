@@ -52,6 +52,7 @@ class CompanySettingsSerializer(serializers.ModelSerializer[CompanySettings]):
             "require_gps_for_employee_checkin",
             "max_advance_recovery_percent",
             "require_payment_reference",
+            "date_format",
         )
 
 

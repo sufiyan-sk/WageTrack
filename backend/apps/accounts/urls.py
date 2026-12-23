@@ -1,5 +1,15 @@
 from django.urls import path
 
+from apps.accounts.settings_views import (
+    CompanyMembershipsView,
+    RequestPhoneChangeOTPView,
+    RevokeOtherSessionsView,
+    RevokeSessionView,
+    SwitchCompanyView,
+    UserPreferencesView,
+    UserSessionsView,
+    VerifyPhoneChangeView,
+)
 from apps.accounts.views import (
     ChangePasswordView,
     ForgotPasswordView,
@@ -29,6 +39,8 @@ urlpatterns = [
     path("refresh/", RefreshTokenView.as_view(), name="refresh"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("me/", MeView.as_view(), name="me"),
+    path("memberships/", CompanyMembershipsView.as_view(), name="memberships"),
+    path("switch-company/", SwitchCompanyView.as_view(), name="switch-company"),
     path("change-password/", ChangePasswordView.as_view(), name="change-password"),
     path("forgot-password/", ForgotPasswordView.as_view(), name="forgot-password"),
     path("reset-password/", ResetPasswordView.as_view(), name="reset-password"),
@@ -39,4 +51,22 @@ urlpatterns = [
         name="request-email-change-otp",
     ),
     path("verify-email-change/", VerifyEmailChangeView.as_view(), name="verify-email-change"),
+    path(
+        "request-phone-change-otp/",
+        RequestPhoneChangeOTPView.as_view(),
+        name="request-phone-change-otp",
+    ),
+    path("verify-phone-change/", VerifyPhoneChangeView.as_view(), name="verify-phone-change"),
+    path("sessions/", UserSessionsView.as_view(), name="sessions"),
+    path(
+        "sessions/revoke-others/",
+        RevokeOtherSessionsView.as_view(),
+        name="sessions-revoke-others",
+    ),
+    path(
+        "sessions/<uuid:session_id>/revoke/",
+        RevokeSessionView.as_view(),
+        name="session-revoke",
+    ),
+    path("preferences/", UserPreferencesView.as_view(), name="preferences"),
 ]

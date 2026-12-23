@@ -29,6 +29,7 @@ function AuthGateNavigator() {
     const inAuthGroup = group === "(auth)";
     const inOnboardingGroup = group === "(onboarding)";
     const onSelectCompany = segments.join("/") === "(auth)/select-company";
+    const onAcceptInvite = segments.join("/") === "(auth)/accept-invite";
     const onSuccessScreen = segments.join("/") === "(onboarding)/success";
 
     useEffect(() => {
@@ -39,7 +40,7 @@ function AuthGateNavigator() {
             return;
         }
 
-        if (status === "needs_company_selection" && !onSelectCompany) {
+        if (status === "needs_company_selection" && !onSelectCompany && !onAcceptInvite) {
             router.replace("/(auth)/select-company");
             return;
         }
@@ -60,7 +61,7 @@ function AuthGateNavigator() {
                 }
                 return;
             }
-            if (inAuthGroup || inOnboardingGroup) {
+            if ((inAuthGroup && !onSelectCompany && !onAcceptInvite) || inOnboardingGroup) {
                 router.replace("/");
             }
         }
@@ -69,6 +70,7 @@ function AuthGateNavigator() {
         inAuthGroup,
         inOnboardingGroup,
         onSelectCompany,
+        onAcceptInvite,
         onSuccessScreen,
         onboardingStatus,
         justCompletedOnboarding,

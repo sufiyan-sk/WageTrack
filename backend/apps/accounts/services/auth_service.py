@@ -1,4 +1,6 @@
 import hashlib
+import os
+import re
 import secrets
 from datetime import timedelta
 from typing import Any
@@ -13,7 +15,12 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import APIException, AuthenticationFailed, ValidationError
+from rest_framework.exceptions import (
+    APIException,
+    AuthenticationFailed,
+    PermissionDenied,
+    ValidationError,
+)
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -27,6 +34,8 @@ from apps.accounts.models import (
     OTPPurposeChoices,
     PasswordResetToken,
     RoleChoices,
+    UserPreferences,
+    UserSession,
 )
 from apps.accounts.models import User as AccountUser
 from apps.accounts.services.otp_service import (
@@ -34,6 +43,7 @@ from apps.accounts.services.otp_service import (
     normalize_email,
     verify_email_otp,
 )
+from apps.audit.models import AuditLog
 from apps.audit.services import extract_request_metadata, record_audit_event
 
 UserModel = get_user_model()
@@ -84,20 +94,69 @@ def _resolve_login_membership(
 
 
 def _serialize_membership(membership: CompanyMembership) -> dict[str, Any]:
+    logo_url = None
+    if membership.company.logo:
+        try:
+            logo_url = membership.company.logo.url
+        except Exception:
+            logo_url = None
     return {
         "id": str(membership.company.id),
+        "membership_id": str(membership.id),
         "name": membership.company.name,
         "slug": membership.company.slug,
+        "logo_url": logo_url,
         "currency_code": membership.company.currency_code,
         "timezone": membership.company.timezone,
         "role": membership.role,
+        "permissions": membership.effective_permissions,
+        "membership_status": membership.status,
     }
+
+
+def _blacklist_jti_if_exists(jti: str) -> None:
+    if not jti:
+        return
+    for tok in OutstandingToken.objects.filter(jti=jti):
+        BlacklistedToken.objects.get_or_create(token=tok)
 
 
 def _revoke_all_outstanding_tokens(user: AccountUser) -> None:
     outstanding = OutstandingToken.objects.filter(user=user)
     for token in outstanding:
         BlacklistedToken.objects.get_or_create(token=token)
+    UserSession.objects.filter(user=user, revoked_at__isnull=True).update(
+        revoked_at=timezone.now()
+    )
+
+
+def revoke_company_sessions_for_user(user: AccountUser, company_id: UUID) -> None:
+    """Revoke sessions targeting a company, and blacklist JWTs if no other active company."""
+    now = timezone.now()
+    active_sessions = list(
+        UserSession.objects.filter(
+            user=user,
+            active_company_id=company_id,
+            revoked_at__isnull=True,
+        )
+    )
+    for sess in active_sessions:
+        sess.revoked_at = now
+        sess.save(update_fields=["revoked_at"])
+        _blacklist_jti_if_exists(sess.refresh_jti)
+
+    has_other_company = (
+        CompanyMembership.objects.filter(
+            user=user,
+            is_active=True,
+            status=MembershipStatusChoices.ACTIVE,
+            company__is_active=True,
+        )
+        .exclude(company_id=company_id)
+        .exists()
+    )
+    if not has_other_company:
+        _revoke_all_outstanding_tokens(user)
 
 
 def issue_restricted_onboarding_token(user: AccountUser) -> str:
@@ -116,9 +175,16 @@ def build_user_profile_payload(
     membership: CompanyMembership | None = None,
 ) -> dict[str, Any]:
     """Serialize authoritative user and active company context."""
-    active_membership = membership or _resolve_login_membership(user)
+    all_memberships = _get_active_memberships(user)
+    active_membership = membership or (all_memberships[0] if all_memberships else None)
     company_payload = _serialize_membership(active_membership) if active_membership else None
     effective_role = active_membership.role if active_membership else user.role
+    profile_image_url = None
+    if user.profile_image:
+        try:
+            profile_image_url = user.profile_image.url
+        except Exception:
+            profile_image_url = None
 
     return {
         "id": str(user.id),
@@ -128,13 +194,53 @@ def build_user_profile_payload(
         "first_name": user.first_name,
         "last_name": user.last_name,
         "full_name": user.full_name,
+        "profile_image_url": profile_image_url,
         "role": effective_role,
         "account_status": user.account_status,
         "preferred_language": user.preferred_language,
         "is_active": user.is_active,
+        "last_login": user.last_login,
         "created_at": user.created_at,
         "updated_at": user.updated_at,
         "company": company_payload,
+        "active_membership": (
+            {
+                "id": str(active_membership.id),
+                "role": active_membership.role,
+                "permissions": active_membership.effective_permissions,
+                "membership_version": active_membership.membership_version,
+                "status": active_membership.status,
+            }
+            if active_membership
+            else None
+        ),
+        "memberships": [_serialize_membership(m) for m in all_memberships],
+    }
+
+
+def _detect_device_meta(request: Any | None) -> dict[str, str]:
+    meta = extract_request_metadata(request)
+    ua = meta.get("user_agent", "")
+    ua_lower = ua.lower()
+    if "android" in ua_lower:
+        platform = "android"
+    elif "iphone" in ua_lower or "ipad" in ua_lower or "ios" in ua_lower:
+        platform = "ios"
+    elif "mozilla" in ua_lower or "chrome" in ua_lower or "safari" in ua_lower:
+        platform = "web"
+    else:
+        platform = "mobile"
+
+    device_name = ""
+    if request is not None:
+        device_name = str(request.META.get("HTTP_X_DEVICE_NAME", "")).strip()[:120]
+    if not device_name:
+        device_name = f"{platform.title()} Client"
+    return {
+        "ip_address": meta.get("ip_address") or "",
+        "user_agent": ua[:255],
+        "platform": platform,
+        "device_name": device_name,
     }
 
 
@@ -145,15 +251,34 @@ def _issue_full_session(
     all_memberships: list[CompanyMembership],
     method: str,
     request: Any | None = None,
+    force_single_company: bool = False,
 ) -> dict[str, Any]:
+    now = timezone.now()
+    dev = _detect_device_meta(request)
+    session = UserSession.objects.create(
+        user=user,
+        active_company=membership.company if membership else None,
+        device_name=dev["device_name"],
+        platform=dev["platform"],
+        ip_address=dev["ip_address"] or None,
+        user_agent=dev["user_agent"],
+    )
+
     refresh = RefreshToken.for_user(user)
     effective_role = membership.role if membership else user.role
     refresh["role"] = effective_role
     refresh["token_scope"] = "full"
+    refresh["sid"] = str(session.id)
     if membership is not None:
         refresh["company_id"] = str(membership.company_id)
+        refresh["mv"] = membership.membership_version
+        membership.last_active_at = now
+        membership.save(update_fields=["last_active_at"])
 
-    user.last_login = timezone.now()
+    session.refresh_jti = str(refresh.get("jti", ""))
+    session.save(update_fields=["refresh_jti"])
+
+    user.last_login = now
     user.save(update_fields=["last_login"])
 
     record_audit_event(
@@ -163,15 +288,16 @@ def _issue_full_session(
         company=membership.company if membership else None,
         actor=user,
         actor_role=effective_role,
-        after_state={"method": method},
+        after_state={"method": method, "session_id": str(session.id)},
         request=request,
     )
 
     return {
         "access": str(refresh.access_token),
         "refresh": str(refresh),
+        "session_id": str(session.id),
         "onboarding_required": False,
-        "requires_company_selection": len(all_memberships) > 1,
+        "requires_company_selection": False if force_single_company else len(all_memberships) > 1,
         "memberships": [_serialize_membership(m) for m in all_memberships],
         "user": build_user_profile_payload(user, membership=membership),
     }
@@ -552,7 +678,7 @@ def refresh_user_tokens(
     refresh_token: str,
     request: Any | None = None,
 ) -> dict[str, str]:
-    """Rotate refresh token, verify user/membership still active, and audit."""
+    """Rotate refresh token, verify session/membership active & version unchanged, and audit."""
     try:
         old_token = RefreshToken(refresh_token)  # type: ignore[arg-type]
         user_id = old_token.get("user_id")
@@ -567,11 +693,29 @@ def refresh_user_tokens(
     ):
         raise AuthenticationFailed("User account is inactive or missing.")
 
+    sid_claim = old_token.get("sid")
+    session_obj: UserSession | None = None
+    if sid_claim:
+        try:
+            session_obj = UserSession.objects.filter(id=UUID(str(sid_claim)), user=user).first()
+        except ValueError:
+            session_obj = None
+        if session_obj is not None and session_obj.revoked_at is not None:
+            raise AuthenticationFailed("Session has been revoked.")
+
     company_claim = old_token.get("company_id")
     company_uuid = UUID(str(company_claim)) if company_claim else None
     membership = _resolve_login_membership(user, company_id=company_uuid)
     if company_uuid is not None and membership is None:
         raise AuthenticationFailed("Company membership is no longer active.")
+
+    mv_claim = old_token.get("mv")
+    if (
+        membership is not None
+        and mv_claim is not None
+        and int(mv_claim) != membership.membership_version
+    ):
+        raise AuthenticationFailed("Company role or permissions changed. Please sign in again.")
 
     if settings.SIMPLE_JWT.get("ROTATE_REFRESH_TOKENS", False):
         if settings.SIMPLE_JWT.get("BLACKLIST_AFTER_ROTATION", False):
@@ -584,13 +728,22 @@ def refresh_user_tokens(
         effective_role = membership.role if membership else user.role
         new_refresh["role"] = effective_role
         new_refresh["token_scope"] = "full"
+        if sid_claim:
+            new_refresh["sid"] = str(sid_claim)
         if membership is not None:
             new_refresh["company_id"] = str(membership.company_id)
+            new_refresh["mv"] = membership.membership_version
         access_str = str(new_refresh.access_token)
         refresh_str = str(new_refresh)
+        new_jti = str(new_refresh.get("jti", ""))
     else:
         access_str = str(old_token.access_token)
         refresh_str = str(old_token)
+        new_jti = str(old_token.get("jti", ""))
+
+    if session_obj is not None:
+        session_obj.refresh_jti = new_jti
+        session_obj.save(update_fields=["refresh_jti", "last_active_at"])
 
     record_audit_event(
         action="AUTH_TOKEN_REFRESHED",
@@ -614,15 +767,30 @@ def logout_and_revoke_token(
     refresh_token: str,
     request: Any | None = None,
 ) -> None:
-    """Blacklist refresh token on logout and record audit log."""
+    """Blacklist refresh token on logout, mark UserSession revoked, and audit."""
     try:
         token = RefreshToken(refresh_token)  # type: ignore[arg-type]
         token_user_id = str(token.get("user_id", ""))
         if token_user_id != str(user.id):
             raise ValidationError({"refresh": ["Token does not belong to the authenticated user."]})
+        sid_claim = token.get("sid")
+        jti_claim = str(token.get("jti", ""))
         token.blacklist()
     except TokenError as exc:
         raise ValidationError({"refresh": ["Token is invalid or already revoked."]}) from exc
+
+    now = timezone.now()
+    if sid_claim:
+        try:
+            UserSession.objects.filter(
+                id=UUID(str(sid_claim)), user=user, revoked_at__isnull=True
+            ).update(revoked_at=now)
+        except ValueError:
+            pass
+    elif jti_claim:
+        UserSession.objects.filter(
+            user=user, refresh_jti=jti_claim, revoked_at__isnull=True
+        ).update(revoked_at=now)
 
     membership = _resolve_login_membership(user)
     record_audit_event(
@@ -650,6 +818,7 @@ def update_user_profile(
     first_name: str | None = None,
     last_name: str | None = None,
     preferred_language: str | None = None,
+    profile_image: Any | None = None,
     membership: CompanyMembership | None = None,
     request: Any | None = None,
 ) -> dict[str, Any]:
@@ -669,6 +838,18 @@ def update_user_profile(
         changed = True
     if preferred_language is not None:
         user.preferred_language = preferred_language
+        changed = True
+    if profile_image is not None:
+        ext = os.path.splitext(getattr(profile_image, "name", "") or "")[1].lower()
+        if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+            raise ValidationError(
+                {"profile_image": ["Upload a valid JPG, PNG, or WEBP profile photo."]}
+            )
+        if getattr(profile_image, "size", 0) > 5 * 1024 * 1024:
+            raise ValidationError(
+                {"profile_image": ["Profile photo size must be 5 MB or smaller."]}
+            )
+        user.profile_image = profile_image
         changed = True
 
     if changed:
@@ -843,3 +1024,278 @@ def reset_user_password(
         actor_role=membership.role if membership else user.role,
         request=request,
     )
+
+
+def list_user_memberships(*, user: AccountUser) -> list[dict[str, Any]]:
+    return [_serialize_membership(m) for m in _get_active_memberships(user)]
+
+
+def switch_company_session(
+    *,
+    user: AccountUser,
+    company_id: UUID,
+    current_session_id: UUID | None = None,
+    request: Any | None = None,
+) -> dict[str, Any]:
+    """Validate active membership in target company and issue scoped JWT + UserSession."""
+    all_memberships = _get_active_memberships(user)
+    membership = next((m for m in all_memberships if m.company_id == company_id), None)
+    if membership is None:
+        record_audit_event(
+            action="AUTH_ACCESS_DENIED",
+            entity_type="CompanyMembership",
+            entity_id=company_id,
+            actor=user,
+            actor_role=user.role,
+            reason="Attempted to switch to an unauthorized or inactive company.",
+            request=request,
+        )
+        raise PermissionDenied("You do not have an active membership for this company.")
+
+    with transaction.atomic():
+        if current_session_id is not None:
+            old_sess = UserSession.objects.filter(
+                id=current_session_id, user=user, revoked_at__isnull=True
+            ).first()
+            if old_sess is not None:
+                old_sess.revoked_at = timezone.now()
+                old_sess.save(update_fields=["revoked_at"])
+                _blacklist_jti_if_exists(old_sess.refresh_jti)
+
+        payload = _issue_full_session(
+            user=user,
+            membership=membership,
+            all_memberships=all_memberships,
+            method="company_switch",
+            request=request,
+            force_single_company=True,
+        )
+        record_audit_event(
+            action="AUTH_COMPANY_SWITCHED",
+            entity_type="CompanyMembership",
+            entity_id=membership.id,
+            company=membership.company,
+            actor=user,
+            actor_role=membership.role,
+            request=request,
+        )
+        return payload
+
+
+def _normalize_verified_phone(raw_phone: str) -> str:
+    cleaned = re.sub(r"[\s\-()]+", "", raw_phone.strip())
+    if not re.fullmatch(r"\+?[0-9]{8,15}", cleaned):
+        raise ValidationError({"new_phone": ["Enter a valid phone number (8 to 15 digits)."]})
+    return cleaned
+
+
+def request_phone_change_otp(
+    *,
+    user: AccountUser,
+    new_phone: str,
+    request: Any | None = None,
+) -> dict[str, Any]:
+    if not user.email or not user.is_email_verified:
+        raise ValidationError(
+            {"email": ["A verified email address is required before changing phone number."]}
+        )
+    normalized_phone = _normalize_verified_phone(new_phone)
+    if user.phone == normalized_phone:
+        raise ValidationError({"new_phone": ["New phone number must differ from current number."]})
+    if UserModel.objects.filter(phone=normalized_phone).exclude(id=user.id).exists():
+        raise ValidationError({"new_phone": ["This phone number is already in use."]})
+
+    otp_record = issue_email_otp(
+        email=normalize_email(user.email),
+        purpose=OTPPurposeChoices.PHONE_CHANGE,
+        user=user,
+        greeting_name=user.first_name or "there",
+        request=request,
+    )
+    return {
+        "detail": "Verification code sent to your registered email address.",
+        "new_phone": normalized_phone,
+        "expires_at": otp_record.expires_at,
+        "resend_cooldown_seconds": getattr(settings, "OTP_RESEND_COOLDOWN_SECONDS", 45),
+    }
+
+
+@transaction.atomic
+def verify_phone_change_otp(
+    *,
+    user: AccountUser,
+    new_phone: str,
+    otp_code: str,
+    request: Any | None = None,
+) -> dict[str, Any]:
+    if not user.email:
+        raise ValidationError({"email": ["Verified email address is required."]})
+    normalized_phone = _normalize_verified_phone(new_phone)
+    if UserModel.objects.filter(phone=normalized_phone).exclude(id=user.id).exists():
+        raise ValidationError({"new_phone": ["This phone number is already in use."]})
+
+    verify_email_otp(
+        email=normalize_email(user.email),
+        otp_code=otp_code,
+        purpose=OTPPurposeChoices.PHONE_CHANGE,
+        request=request,
+    )
+
+    old_phone = user.phone
+    user.phone = normalized_phone
+    user.save(update_fields=["phone", "updated_at"])
+
+    membership = _resolve_login_membership(user)
+    record_audit_event(
+        action="AUTH_PHONE_CHANGED",
+        entity_type="User",
+        entity_id=user.id,
+        company=membership.company if membership else None,
+        actor=user,
+        actor_role=membership.role if membership else user.role,
+        before_state={"phone": old_phone},
+        after_state={"phone": normalized_phone},
+        request=request,
+    )
+    return build_user_profile_payload(user, membership=membership)
+
+
+def list_user_sessions_and_history(
+    *,
+    user: AccountUser,
+    current_session_id: UUID | None = None,
+) -> dict[str, Any]:
+    sessions = list(
+        UserSession.objects.select_related("active_company")
+        .filter(user=user, revoked_at__isnull=True)
+        .order_by("-last_active_at", "-created_at")[:25]
+    )
+    login_history = list(
+        AuditLog.objects.select_related("company")
+        .filter(actor=user, action="AUTH_LOGIN_SUCCESS")
+        .order_by("-created_at")[:20]
+    )
+    return {
+        "active_sessions": [
+            {
+                "id": str(s.id),
+                "device_name": s.device_name or "Mobile Device",
+                "platform": s.platform or "mobile",
+                "ip_address": s.ip_address,
+                "active_company_name": s.active_company.name if s.active_company else None,
+                "last_active_at": s.last_active_at,
+                "created_at": s.created_at,
+                "is_current": current_session_id is not None and s.id == current_session_id,
+            }
+            for s in sessions
+        ],
+        "login_history": [
+            {
+                "id": str(log.id),
+                "company_name": log.company.name if log.company else None,
+                "method": (log.after_state or {}).get("method", "password"),
+                "ip_address": (log.request_metadata or {}).get("ip_address", ""),
+                "user_agent": (log.request_metadata or {}).get("user_agent", ""),
+                "created_at": log.created_at,
+            }
+            for log in login_history
+        ],
+    }
+
+
+@transaction.atomic
+def revoke_user_session(
+    *,
+    user: AccountUser,
+    session_id: UUID,
+    request: Any | None = None,
+) -> None:
+    sess = UserSession.objects.filter(id=session_id, user=user).first()
+    if sess is None:
+        raise ValidationError({"session_id": ["Session not found."]})
+    if sess.revoked_at is None:
+        sess.revoked_at = timezone.now()
+        sess.save(update_fields=["revoked_at"])
+        _blacklist_jti_if_exists(sess.refresh_jti)
+        record_audit_event(
+            action="AUTH_SESSION_REVOKED",
+            entity_type="UserSession",
+            entity_id=sess.id,
+            actor=user,
+            actor_role=user.role,
+            request=request,
+        )
+
+
+@transaction.atomic
+def revoke_other_user_sessions(
+    *,
+    user: AccountUser,
+    current_session_id: UUID | None = None,
+    request: Any | None = None,
+) -> int:
+    qs = UserSession.objects.filter(user=user, revoked_at__isnull=True)
+    if current_session_id is not None:
+        qs = qs.exclude(id=current_session_id)
+    others = list(qs)
+    now = timezone.now()
+    for sess in others:
+        sess.revoked_at = now
+        sess.save(update_fields=["revoked_at"])
+        _blacklist_jti_if_exists(sess.refresh_jti)
+
+    if others:
+        record_audit_event(
+            action="AUTH_OTHER_SESSIONS_REVOKED",
+            entity_type="User",
+            entity_id=user.id,
+            actor=user,
+            actor_role=user.role,
+            after_state={"revoked_count": len(others)},
+            request=request,
+        )
+    return len(others)
+
+
+def get_or_create_user_preferences(*, user: AccountUser) -> UserPreferences:
+    prefs, _ = UserPreferences.objects.get_or_create(user=user)
+    return prefs
+
+
+@transaction.atomic
+def update_user_preferences(
+    *,
+    user: AccountUser,
+    data: dict[str, Any],
+    request: Any | None = None,
+) -> UserPreferences:
+    prefs = get_or_create_user_preferences(user=user)
+    preferred_language = data.pop("preferred_language", None)
+    for field in (
+        "notify_attendance",
+        "notify_employees",
+        "notify_salary_payments",
+        "notify_advances_bonuses",
+        "notify_account_alerts",
+        "notify_admin_invitations",
+        "theme_mode",
+        "date_format",
+    ):
+        if field in data:
+            setattr(prefs, field, data[field])
+    prefs.save()
+
+    if preferred_language is not None and preferred_language != user.preferred_language:
+        user.preferred_language = preferred_language
+        user.save(update_fields=["preferred_language", "updated_at"])
+
+    record_audit_event(
+        action="USER_PREFERENCES_UPDATED",
+        entity_type="UserPreferences",
+        entity_id=prefs.id,
+        actor=user,
+        actor_role=user.role,
+        request=request,
+    )
+    return prefs
+

@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import (
-    IsCompanyAdmin,
+    HasCompanyPermission,
     IsCompanyMember,
     IsFullAuthenticatedUser,
     resolve_company_membership,
@@ -75,10 +75,11 @@ class CompanyListCreateView(APIView):
 
 class CurrentCompanyDetailView(APIView):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
+    required_permissions = ("company.settings.manage",)
 
     def get_permissions(self):
         if self.request.method in ("PATCH", "PUT"):
-            return [IsCompanyAdmin()]
+            return [HasCompanyPermission()]
         return [IsCompanyMember()]
 
     @extend_schema(
@@ -120,9 +121,11 @@ class CurrentCompanyDetailView(APIView):
 
 
 class BranchListCreateView(APIView):
+    required_permissions = ("company.settings.manage",)
+
     def get_permissions(self):
         if self.request.method == "POST":
-            return [IsCompanyAdmin()]
+            return [HasCompanyPermission()]
         return [IsCompanyMember()]
 
     @extend_schema(
@@ -168,9 +171,11 @@ class BranchListCreateView(APIView):
 
 
 class BranchDetailView(APIView):
+    required_permissions = ("company.settings.manage",)
+
     def get_permissions(self):
         if self.request.method in ("PATCH", "PUT"):
-            return [IsCompanyAdmin()]
+            return [HasCompanyPermission()]
         return [IsCompanyMember()]
 
     @extend_schema(

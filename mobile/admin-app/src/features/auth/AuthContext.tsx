@@ -32,6 +32,7 @@ interface AuthContextValue {
     retryBootstrap: () => Promise<void>;
     loginWithPassword: (email: string, password: string) => Promise<LoginResponse>;
     selectCompany: (companyId: string) => Promise<void>;
+    completeAuthenticatedSession: (response: LoginResponse) => Promise<void>;
     startOnboardingSession: (token: string) => Promise<OnboardingStatusResponse>;
     refreshOnboardingStatus: () => Promise<OnboardingStatusResponse | null>;
     completeOnboardingSession: (response: LoginResponse) => Promise<void>;
@@ -60,9 +61,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (stored.access || stored.refresh) {
                 const me = await authApi.getMe();
                 if (!isMounted()) return;
+                const list = me.memberships ?? (me.company ? [me.company] : []);
                 setUser(me);
-                setActiveCompanyId(stored.companyId ?? me.company?.id ?? null);
-                setMemberships(me.company ? [me.company] : []);
+                setMemberships(list);
+                if (!stored.companyId && list.length > 1) {
+                    setActiveCompanyId(null);
+                    setStatus("needs_company_selection");
+                    return;
+                }
+                setActiveCompanyId(stored.companyId ?? me.company?.id ?? list[0]?.id ?? null);
                 setStatus("authenticated");
                 return;
             }
@@ -166,11 +173,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const selectCompany = useCallback(async (companyId: string) => {
-        await tokenStorage.setActiveCompanyId(companyId);
-        const me = await authApi.getMe();
-        setUser(me);
+        const res = await authApi.switchCompany(companyId);
+        if (!res.access || !res.refresh) {
+            throw new Error("Missing authentication tokens for selected workspace.");
+        }
+        await tokenStorage.saveSessionTokens(res.access, res.refresh, companyId);
+        queryClient.clear();
+        setUser(res.user);
+        setMemberships(res.memberships);
         setActiveCompanyId(companyId);
         setStatus("authenticated");
+    }, []);
+
+    const completeAuthenticatedSession = useCallback(async (res: LoginResponse) => {
+        if (!res.access || !res.refresh) {
+            throw new Error("Missing authentication tokens from server.");
+        }
+        const companyId =
+            res.user.company?.id ?? (res.requires_company_selection ? null : res.memberships[0]?.id ?? null);
+        await tokenStorage.saveSessionTokens(res.access, res.refresh, companyId);
+        queryClient.clear();
+        setOnboardingToken(null);
+        setOnboardingStatus(null);
+        setUser(res.user);
+        setMemberships(res.memberships);
+        if (res.requires_company_selection && !companyId) {
+            setActiveCompanyId(null);
+            setStatus("needs_company_selection");
+        } else {
+            setActiveCompanyId(companyId);
+            setStatus("authenticated");
+        }
     }, []);
 
     const startOnboardingSession = useCallback(async (token: string) => {
@@ -211,6 +244,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const refreshUser = useCallback(async () => {
         const me = await authApi.getMe();
         setUser(me);
+        if (me.memberships && me.memberships.length > 0) {
+            setMemberships(me.memberships);
+        } else if (me.company) {
+            setMemberships([me.company]);
+        }
     }, []);
 
     const signOut = useCallback(async () => {
@@ -248,6 +286,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 retryBootstrap,
                 loginWithPassword,
                 selectCompany,
+                completeAuthenticatedSession,
                 startOnboardingSession,
                 refreshOnboardingStatus,
                 completeOnboardingSession,

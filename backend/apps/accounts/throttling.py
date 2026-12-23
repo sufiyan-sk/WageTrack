@@ -39,3 +39,24 @@ class OTPVerifyIPThrottle(SimpleRateThrottle):
     def get_cache_key(self, request, view) -> str | None:
         ident = self.get_ident(request)
         return self.cache_format % {"scope": self.scope, "ident": ident}
+
+
+class AdminInviteRateThrottle(SimpleRateThrottle):
+    """Rate limit admin invitations issued per user/IP."""
+
+    scope = "admin_invite"
+
+    def get_cache_key(self, request, view) -> str | None:
+        if getattr(request, "user", None) and request.user.is_authenticated:
+            return self.cache_format % {"scope": self.scope, "ident": str(request.user.id)}
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
+class InviteAcceptRateThrottle(SimpleRateThrottle):
+    """Rate limit invitation preview/accept attempts per client IP."""
+
+    scope = "invite_accept"
+
+    def get_cache_key(self, request, view) -> str | None:
+        ident = self.get_ident(request)
+        return self.cache_format % {"scope": self.scope, "ident": ident}

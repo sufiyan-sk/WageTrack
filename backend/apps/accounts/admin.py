@@ -1,7 +1,17 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import CompanyMembership, EmailOTP, OnboardingDraft, PasswordResetToken, User
+from .models import (
+    CompanyInvitation,
+    CompanyMembership,
+    EmailOTP,
+    OnboardingDraft,
+    PasswordResetToken,
+    SupportFeedbackReport,
+    User,
+    UserPreferences,
+    UserSession,
+)
 
 
 @admin.register(User)
@@ -139,3 +149,29 @@ class PasswordResetTokenAdmin(admin.ModelAdmin):
         "requested_ip",
         "created_at",
     )
+
+
+@admin.register(CompanyInvitation)
+class CompanyInvitationAdmin(admin.ModelAdmin):
+    list_display = ("id", "company", "email", "role", "status", "expires_at", "created_at")
+    list_filter = ("status", "role")
+    search_fields = ("email", "full_name", "company__name")
+
+
+@admin.register(UserSession)
+class UserSessionAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "active_company", "platform", "last_active_at", "revoked_at")
+    list_filter = ("platform",)
+    search_fields = ("user__email", "device_name")
+
+
+@admin.register(UserPreferences)
+class UserPreferencesAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "theme_mode", "date_format", "updated_at")
+
+
+@admin.register(SupportFeedbackReport)
+class SupportFeedbackReportAdmin(admin.ModelAdmin):
+    list_display = ("report_code", "report_type", "company", "submitted_by", "severity", "status")
+    list_filter = ("report_type", "severity", "status")
+    search_fields = ("report_code", "title", "submitted_by__email")

@@ -8,6 +8,7 @@ export interface CompanySettingsData {
     require_gps_for_employee_checkin: boolean;
     max_advance_recovery_percent?: string;
     require_payment_reference?: boolean;
+    date_format?: "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
 }
 
 export interface AttendancePolicyData {

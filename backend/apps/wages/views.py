@@ -7,7 +7,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsCompanyAdmin, resolve_company_membership
+from apps.accounts.permissions import HasCompanyPermission, resolve_company_membership
 from apps.common.pagination import StandardResultsSetPagination
 from apps.wages.serializers import (
     CompensationProfileCreateSerializer,
@@ -33,7 +33,8 @@ def _parse_optional_uuid(raw: str, field: str) -> UUID | None:
 
 
 class CompensationListCreateView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("wages.view",)
 
     @extend_schema(
         summary="List company compensation profiles (active and historical)",
@@ -84,7 +85,8 @@ class CompensationListCreateView(APIView):
 
 
 class CompensationDetailView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("wages.view",)
 
     @extend_schema(
         summary="Retrieve a compensation profile by ID",
@@ -120,7 +122,8 @@ class CompensationDetailView(APIView):
 
 
 class EmployeeCompensationView(APIView):
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [HasCompanyPermission]
+    required_permissions = ("wages.view",)
 
     @extend_schema(
         summary="Retrieve employee current and historical compensation profiles",

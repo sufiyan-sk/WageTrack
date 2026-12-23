@@ -144,6 +144,7 @@ class CompanySettings(UUIDModel, TimeStampedModel):
         default=Decimal("50.00"),
     )
     require_payment_reference = models.BooleanField(default=False)
+    date_format = models.CharField(max_length=20, default="DD MMM YYYY")
 
     class Meta:
         db_table = "companies_companysettings"

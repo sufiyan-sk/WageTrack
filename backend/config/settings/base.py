@@ -163,6 +163,8 @@ REST_FRAMEWORK = {
         "auth_password_reset": env("THROTTLE_AUTH_RESET", default="5/hour"),
         "otp_request_ip": env("THROTTLE_OTP_REQUEST_IP", default="15/hour"),
         "otp_verify_ip": env("THROTTLE_OTP_VERIFY_IP", default="20/hour"),
+        "admin_invite": env("THROTTLE_ADMIN_INVITE", default="30/hour"),
+        "invite_accept": env("THROTTLE_INVITE_ACCEPT", default="20/hour"),
     },
 }
 

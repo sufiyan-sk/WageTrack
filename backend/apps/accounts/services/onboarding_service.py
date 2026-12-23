@@ -10,8 +10,8 @@ from django.db import transaction
 from django.utils.text import slugify
 from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.constants import ALL_ADMIN_PERMISSIONS
 from apps.accounts.models import (
     AccountStatusChoices,
     CompanyMembership,
@@ -21,7 +21,6 @@ from apps.accounts.models import (
     RoleChoices,
     User,
 )
-from apps.accounts.services.auth_service import build_user_profile_payload
 from apps.audit.services import record_audit_event
 from apps.companies.models import (
     AttendancePolicy,
@@ -264,28 +263,19 @@ def _issue_full_owner_tokens(
     user: User,
     company: Company,
     membership: CompanyMembership,
+    request: Any | None = None,
 ) -> dict[str, Any]:
-    refresh = RefreshToken.for_user(user)
-    refresh["role"] = membership.role
-    refresh["company_id"] = str(company.id)
-    refresh["token_scope"] = "full"
+    from apps.accounts.services.auth_service import _issue_full_session
 
-    company_summary = {
-        "id": str(company.id),
-        "name": company.name,
-        "slug": company.slug,
-        "currency_code": company.currency_code,
-        "timezone": company.timezone,
-        "role": membership.role,
-    }
-
+    session_payload = _issue_full_session(
+        user=user,
+        membership=membership,
+        all_memberships=[membership],
+        method="onboarding",
+        request=request,
+    )
     return {
-        "access": str(refresh.access_token),
-        "refresh": str(refresh),
-        "onboarding_required": False,
-        "requires_company_selection": False,
-        "memberships": [company_summary],
-        "user": build_user_profile_payload(user, membership=membership),
+        **session_payload,
         "company": {
             "id": str(company.id),
             "name": company.name,
@@ -336,7 +326,7 @@ def complete_onboarding(
         if idempotency_key is not None and draft.idempotency_key == idempotency_key:
             company = Company.objects.get(id=draft.completed_company_id)
             membership = CompanyMembership.objects.get(company=company, user=locked_user)
-            return _issue_full_owner_tokens(locked_user, company, membership)
+            return _issue_full_owner_tokens(locked_user, company, membership, request=request)
         raise OnboardingConflictError(
             "Company onboarding has already been completed for this account."
         )
@@ -405,6 +395,7 @@ def complete_onboarding(
         company=company,
         user=locked_user,
         role=RoleChoices.COMPANY_OWNER,
+        permissions=list(ALL_ADMIN_PERMISSIONS),
         status=MembershipStatusChoices.ACTIVE,
         is_active=True,
     )
@@ -465,4 +456,4 @@ def complete_onboarding(
         request=request,
     )
 
-    return _issue_full_owner_tokens(locked_user, company, membership)
+    return _issue_full_owner_tokens(locked_user, company, membership, request=request)

@@ -20,7 +20,9 @@ export interface AppHeaderProps {
     showBack?: boolean;
     onBackPress?: () => void;
     avatarName?: string;
+    avatarImageUri?: string | null;
     avatarStatusColor?: string;
+    onAvatarPress?: () => void;
     actions?: HeaderAction[];
 }
 
@@ -30,9 +32,20 @@ export function AppHeader({
     showBack = false,
     onBackPress,
     avatarName,
+    avatarImageUri,
     avatarStatusColor,
+    onAvatarPress,
     actions = [],
 }: AppHeaderProps) {
+    const avatarElement = avatarName ? (
+        <EmployeeAvatar
+            name={avatarName}
+            {...(avatarImageUri ? { imageUri: avatarImageUri } : {})}
+            size="md"
+            {...(avatarStatusColor ? { statusColor: avatarStatusColor } : {})}
+        />
+    ) : null;
+
     return (
         <View className="flex-row items-center justify-between py-3">
             <View className="flex-1 flex-row items-center gap-3 pr-2">
@@ -58,12 +71,19 @@ export function AppHeader({
                     >
                         <Ionicons name="arrow-back" size={iconSizes.md} color={colors.textMain} />
                     </TouchableOpacity>
-                ) : avatarName ? (
-                    <EmployeeAvatar
-                        name={avatarName}
-                        size="md"
-                        {...(avatarStatusColor ? { statusColor: avatarStatusColor } : {})}
-                    />
+                ) : avatarElement ? (
+                    onAvatarPress ? (
+                        <TouchableOpacity
+                            onPress={onAvatarPress}
+                            activeOpacity={0.8}
+                            accessibilityRole="button"
+                            accessibilityLabel="Open admin profile and settings"
+                        >
+                            {avatarElement}
+                        </TouchableOpacity>
+                    ) : (
+                        avatarElement
+                    )
                 ) : null}
 
                 <View className="flex-1">

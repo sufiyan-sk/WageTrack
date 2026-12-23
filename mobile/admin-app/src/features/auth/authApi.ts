@@ -7,13 +7,16 @@ import {
 
 import type {
     AuthUserProfile,
+    CompanyMembershipSummary,
     LoginResponse,
     OnboardingBranchesData,
     OnboardingCompanyDetails,
     OnboardingStatusResponse,
     OTPPurpose,
     RegisterResponse,
+    SessionsResponse,
     UploadImageFile,
+    UserPreferencesData,
     VerifyOTPResponse,
 } from "./types";
 
@@ -184,5 +187,120 @@ export const authApi = {
                 extraHeaders: { "Idempotency-Key": idempotencyKey },
             },
         );
+    },
+
+    getMemberships(): Promise<{ memberships: CompanyMembershipSummary[] }> {
+        return apiRequestWithRefresh<{ memberships: CompanyMembershipSummary[] }>(
+            "/api/v1/auth/memberships/",
+        );
+    },
+
+    switchCompany(companyId: string): Promise<LoginResponse> {
+        return apiRequestWithRefresh<LoginResponse>("/api/v1/auth/switch-company/", {
+            method: "POST",
+            body: { company_id: companyId },
+        });
+    },
+
+    async updateProfile(data: {
+        first_name?: string;
+        last_name?: string;
+        preferred_language?: "en" | "hi";
+        profile_image_file?: UploadImageFile | null;
+    }): Promise<AuthUserProfile> {
+        if (data.profile_image_file) {
+            const formData = new FormData();
+            if (data.first_name !== undefined) formData.append("first_name", data.first_name);
+            if (data.last_name !== undefined) formData.append("last_name", data.last_name);
+            if (data.preferred_language !== undefined) {
+                formData.append("preferred_language", data.preferred_language);
+            }
+            await appendImageField(formData, "profile_image", data.profile_image_file, "profile");
+            return apiRequestWithRefresh<AuthUserProfile>("/api/v1/auth/me/", {
+                method: "PATCH",
+                body: formData,
+                isMultipart: true,
+            });
+        }
+
+        const { profile_image_file: _omit, ...body } = data;
+        return apiRequestWithRefresh<AuthUserProfile>("/api/v1/auth/me/", {
+            method: "PATCH",
+            body,
+        });
+    },
+
+    changePassword(currentPassword: string, newPassword: string): Promise<{ detail: string }> {
+        return apiRequestWithRefresh<{ detail: string }>("/api/v1/auth/change-password/", {
+            method: "POST",
+            body: { current_password: currentPassword, new_password: newPassword },
+        });
+    },
+
+    requestEmailChangeOtp(newEmail: string): Promise<{
+        detail: string;
+        new_email: string;
+        expires_at: string;
+        resend_cooldown_seconds: number;
+    }> {
+        return apiRequestWithRefresh("/api/v1/auth/request-email-change-otp/", {
+            method: "POST",
+            body: { new_email: newEmail },
+        });
+    },
+
+    verifyEmailChange(newEmail: string, otp: string): Promise<{ detail: string; email: string }> {
+        return apiRequestWithRefresh("/api/v1/auth/verify-email-change/", {
+            method: "POST",
+            body: { new_email: newEmail, otp },
+        });
+    },
+
+    requestPhoneChangeOtp(newPhone: string): Promise<{
+        detail: string;
+        new_phone: string;
+        expires_at: string;
+        resend_cooldown_seconds: number;
+    }> {
+        return apiRequestWithRefresh("/api/v1/auth/request-phone-change-otp/", {
+            method: "POST",
+            body: { new_phone: newPhone },
+        });
+    },
+
+    verifyPhoneChange(newPhone: string, otp: string): Promise<AuthUserProfile> {
+        return apiRequestWithRefresh<AuthUserProfile>("/api/v1/auth/verify-phone-change/", {
+            method: "POST",
+            body: { new_phone: newPhone, otp },
+        });
+    },
+
+    getSessions(): Promise<SessionsResponse> {
+        return apiRequestWithRefresh<SessionsResponse>("/api/v1/auth/sessions/");
+    },
+
+    revokeSession(sessionId: string): Promise<{ detail: string }> {
+        return apiRequestWithRefresh<{ detail: string }>(
+            `/api/v1/auth/sessions/${sessionId}/revoke/`,
+            { method: "POST", body: {} },
+        );
+    },
+
+    revokeOtherSessions(): Promise<{ detail: string; revoked_count: number }> {
+        return apiRequestWithRefresh<{ detail: string; revoked_count: number }>(
+            "/api/v1/auth/sessions/revoke-others/",
+            { method: "POST", body: {} },
+        );
+    },
+
+    getPreferences(): Promise<UserPreferencesData> {
+        return apiRequestWithRefresh<UserPreferencesData>("/api/v1/auth/preferences/");
+    },
+
+    updatePreferences(payload: Partial<UserPreferencesData>): Promise<UserPreferencesData> {
+        return apiRequestWithRefresh<UserPreferencesData>("/api/v1/auth/preferences/", {
+            method: "PATCH",
+            body: payload,
+        });
     },
 };
