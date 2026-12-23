@@ -1,6 +1,6 @@
 import { ActivityIndicator, Text, View } from "react-native";
 
-import { borderRadius, colors, typography } from "@/theme";
+import { borderRadius, typography, useTheme } from "@/theme";
 
 export interface LoadingStateProps {
     message?: string;
@@ -13,6 +13,7 @@ export function LoadingState({
     variant = "skeleton",
     count = 3,
 }: LoadingStateProps) {
+    const { colors } = useTheme();
     if (variant === "spinner") {
         return (
             <View className="items-center justify-center py-10">

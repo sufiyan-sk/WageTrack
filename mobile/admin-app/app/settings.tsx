@@ -14,7 +14,7 @@ import {
 } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getRoleLabel, hasAnyPermission, hasPermission } from "@/features/auth/permissions";
-import { borderRadius, colors, shadows, spacing, typography } from "@/theme";
+import { borderRadius, shadows, spacing, typography, useTheme } from "@/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -33,6 +33,7 @@ function SettingsRow({
     onPress: () => void;
     isLast?: boolean;
 }) {
+    const { colors } = useTheme();
     return (
         <TouchableOpacity
             onPress={onPress}
@@ -82,6 +83,7 @@ function SettingsRow({
 }
 
 function SectionGroup({ title, children }: { title: string; children: React.ReactNode }) {
+    const { colors } = useTheme();
     return (
         <View className="mt-4">
             <Text
@@ -119,6 +121,7 @@ function SectionGroup({ title, children }: { title: string; children: React.Reac
 
 export default function SettingsHubScreen() {
     const { user, memberships, signOut } = useAuth();
+    const { colors } = useTheme();
     const [logoutOpen, setLogoutOpen] = useState(false);
     const [legalDoc, setLegalDoc] = useState<"privacy" | "terms" | null>(null);
 

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 
-import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 export interface SearchFilterChip {
     key: string;
@@ -26,6 +26,7 @@ export function SearchBar({
     filterActive = false,
     filterChips = [],
 }: SearchBarProps) {
+    const { colors } = useTheme();
     return (
         <View className="flex-row items-center gap-2">
             <View
@@ -63,7 +64,7 @@ export function SearchBar({
                                     borderRadius: borderRadius.sm,
                                     backgroundColor: colors.primarySoft,
                                     borderWidth: 1,
-                                    borderColor: "#DCD5FA",
+                                    borderColor: colors.primaryBorderSoft,
                                     paddingLeft: 4,
                                     paddingRight: chip.onRemove ? 6 : 8,
                                     gap: 5,
@@ -162,7 +163,7 @@ export function SearchBar({
                             borderRadius: borderRadius.md,
                             backgroundColor: filterActive ? colors.primary : colors.primarySoft,
                             borderWidth: 1,
-                            borderColor: filterActive ? colors.primary : "#DCD5FA",
+                            borderColor: filterActive ? colors.primary : colors.primaryBorderSoft,
                             alignItems: "center",
                             justifyContent: "center",
                         },

@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 export interface FeedbackBannerState {
     message: string;
@@ -18,6 +18,7 @@ export interface AttendanceUndoBannerProps {
 }
 
 export function AttendanceUndoBanner({ banner, onDismiss }: AttendanceUndoBannerProps) {
+    const { colors } = useTheme();
     const insets = useSafeAreaInsets();
 
     if (!banner) return null;
@@ -39,7 +40,7 @@ export function AttendanceUndoBanner({ banner, onDismiss }: AttendanceUndoBanner
                 style={[
                     shadows.hero,
                     {
-                        backgroundColor: isError ? colors.danger : colors.primaryDark,
+                        backgroundColor: isError ? colors.danger : colors.primaryDeep,
                         borderRadius: borderRadius.lg,
                     },
                 ]}

@@ -3,7 +3,7 @@ import { Modal, Pressable, Text, View } from "react-native";
 
 import { PrimaryButton } from "./PrimaryButton";
 import { SecondaryButton } from "./SecondaryButton";
-import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 export interface ConfirmationDialogProps {
     visible: boolean;
@@ -28,6 +28,7 @@ export function ConfirmationDialog({
     onConfirm,
     onCancel,
 }: ConfirmationDialogProps) {
+    const { colors } = useTheme();
     const isDanger = tone === "danger";
 
     return (

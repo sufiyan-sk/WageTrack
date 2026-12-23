@@ -23,11 +23,12 @@ import {
 import { ApiClientError, authApi } from "@/features/auth/authApi";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { UploadImageFile } from "@/features/auth/types";
-import { borderRadius, colors, shadows, spacing, typography } from "@/theme";
+import { borderRadius, shadows, spacing, typography, useTheme } from "@/theme";
 
 type AccountTab = "profile" | "email" | "phone";
 
 export default function AccountSettingsScreen() {
+    const { colors } = useTheme();
     const params = useLocalSearchParams<{ tab?: string }>();
     const initialTab: AccountTab =
         params.tab === "email" || params.tab === "phone" ? params.tab : "profile";

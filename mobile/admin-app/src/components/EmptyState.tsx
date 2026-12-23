@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { Text, View } from "react-native";
 
 import { SecondaryButton } from "./SecondaryButton";
-import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -22,6 +22,7 @@ export function EmptyState({
     actionLabel,
     onActionPress,
 }: EmptyStateProps) {
+    const { colors } = useTheme();
     return (
         <View
             className="items-center px-6 py-8"

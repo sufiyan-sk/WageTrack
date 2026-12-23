@@ -34,7 +34,7 @@ import type { DashboardPendingItem } from "@/features/dashboard/types";
 import { formatCurrency } from "@/features/wages/wagesApi";
 import { ApiClientError } from "@/lib/httpClient";
 import { navigateToPreviewTab, PREVIEW_NAV_ITEMS } from "@/navigation/previewNav";
-import { borderRadius, colors, gradients, iconSizes, shadows, spacing, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, spacing, typography, useTheme, type ThemeColors } from "@/theme";
 
 function getFallbackDateDisplay(): string {
     const now = new Date();
@@ -63,7 +63,10 @@ function statusBadgeMeta(status: AttendanceStatus): { label: string; tone: Badge
     }
 }
 
-function severityStyles(severity: DashboardPendingItem["severity"]): {
+function severityStyles(
+    severity: DashboardPendingItem["severity"],
+    c: ThemeColors,
+): {
     bg: string;
     tint: string;
     icon: keyof typeof Ionicons.glyphMap;
@@ -71,21 +74,21 @@ function severityStyles(severity: DashboardPendingItem["severity"]): {
     switch (severity) {
         case "warning":
             return {
-                bg: colors.warningSoft,
-                tint: colors.warning,
+                bg: c.warningSoft,
+                tint: c.warning,
                 icon: "alert-circle-outline",
             };
         case "info":
             return {
-                bg: colors.infoSoft,
-                tint: colors.info,
+                bg: c.infoSoft,
+                tint: c.info,
                 icon: "document-text-outline",
             };
         case "primary":
         default:
             return {
-                bg: colors.primarySoft,
-                tint: colors.primary,
+                bg: c.primarySoft,
+                tint: c.primary,
                 icon: "wallet-outline",
             };
     }
@@ -93,6 +96,7 @@ function severityStyles(severity: DashboardPendingItem["severity"]): {
 
 export default function AdminHomeDashboardScreen() {
     const { user } = useAuth();
+    const { colors, gradients } = useTheme();
     const [selectedBranchId, setSelectedBranchId] = useState("");
     const [alertsModalVisible, setAlertsModalVisible] = useState(false);
     const hasLoadedOnce = useRef(false);
@@ -818,7 +822,7 @@ export default function AdminHomeDashboardScreen() {
                                 </View>
                             ) : (
                                 dashboard.pending_attention.map((item) => {
-                                    const meta = severityStyles(item.severity);
+                                    const meta = severityStyles(item.severity, colors);
                                     return (
                                         <TouchableOpacity
                                             key={item.id}
@@ -956,7 +960,7 @@ export default function AdminHomeDashboardScreen() {
                             ) : (
                                 <View className="gap-2.5 pb-4">
                                     {dashboard.pending_attention.map((item) => {
-                                        const meta = severityStyles(item.severity);
+                                        const meta = severityStyles(item.severity, colors);
                                         return (
                                             <TouchableOpacity
                                                 key={item.id}

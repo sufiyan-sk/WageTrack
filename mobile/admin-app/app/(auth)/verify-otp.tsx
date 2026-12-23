@@ -103,7 +103,9 @@ export default function VerifyOTPScreen() {
                         backgroundColor: colors.successSoft,
                     }}
                 >
-                    <Text style={[typography.caption, { color: "#1B8A56" }]}>{infoMessage}</Text>
+                    <Text style={[typography.caption, { color: colors.successText }]}>
+                        {infoMessage}
+                    </Text>
                 </View>
             ) : null}
 

@@ -24,7 +24,7 @@ import {
 import { ApiClientError } from "@/features/auth/authApi";
 import { supportApi } from "@/features/auth/supportApi";
 import type { BugSeverity, SupportReportType, UploadImageFile } from "@/features/auth/types";
-import { borderRadius, colors, shadows, spacing, typography } from "@/theme";
+import { borderRadius, shadows, spacing, typography, useTheme } from "@/theme";
 
 const FAQ_ITEMS = [
     {
@@ -44,6 +44,7 @@ const FAQ_ITEMS = [
 export default function SupportSettingsScreen() {
     const params = useLocalSearchParams<{ tab?: string }>();
     const queryClient = useQueryClient();
+    const { colors } = useTheme();
 
     const [reportType, setReportType] = useState<SupportReportType>(
         params.tab === "feature" ? "FEATURE" : "BUG",

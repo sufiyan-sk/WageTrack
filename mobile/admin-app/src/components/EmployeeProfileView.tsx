@@ -755,7 +755,8 @@ export function EmployeeProfileView({ employeeId }: EmployeeProfileViewProps) {
                                     backgroundColor:
                                         idx === 0 ? colors.primarySoft : colors.surfaceMuted,
                                     borderWidth: 1,
-                                    borderColor: idx === 0 ? "#DCD5FA" : colors.borderSubtle,
+                                    borderColor:
+                                        idx === 0 ? colors.primaryBorderSoft : colors.borderSubtle,
                                 }}
                             >
                                 <View className="flex-row items-center justify-between gap-2">

@@ -42,7 +42,7 @@ import type {
     InvitableAdminRole,
     PermissionMeta,
 } from "@/features/auth/types";
-import { borderRadius, colors, shadows, spacing, typography } from "@/theme";
+import { borderRadius, shadows, spacing, typography, useTheme } from "@/theme";
 
 const INVITABLE_ROLES: InvitableAdminRole[] = ["ADMIN", "MANAGER", "ACCOUNTANT"];
 
@@ -73,6 +73,7 @@ function groupPermissions(catalog: PermissionMeta[]): { group: string; items: Pe
 export default function TeamManagementScreen() {
     const queryClient = useQueryClient();
     const { user, refreshUser } = useAuth();
+    const { colors, isDark } = useTheme();
 
     const effectiveRole = getEffectiveRole(user);
     const isOwner = effectiveRole === "COMPANY_OWNER";
@@ -338,7 +339,9 @@ export default function TeamManagementScreen() {
                                         false: colors.borderSubtle,
                                         true: colors.primaryLight,
                                     }}
-                                    thumbColor={checked ? colors.primary : "#f4f3f4"}
+                                    thumbColor={
+                                        checked ? colors.primary : isDark ? "#9D9AB5" : "#f4f3f4"
+                                    }
                                 />
                             </View>
                         );

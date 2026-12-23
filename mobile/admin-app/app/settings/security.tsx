@@ -25,7 +25,7 @@ import {
 } from "@/components";
 import { ApiClientError, authApi } from "@/features/auth/authApi";
 import type { ActiveSessionItem } from "@/features/auth/types";
-import { borderRadius, colors, shadows, spacing, typography } from "@/theme";
+import { borderRadius, shadows, spacing, typography, useTheme } from "@/theme";
 
 function formatShortTimestamp(iso: string | null | undefined): string {
     if (!iso) return "—";
@@ -37,6 +37,7 @@ function formatShortTimestamp(iso: string | null | undefined): string {
 }
 
 export default function SecuritySettingsScreen() {
+    const { colors } = useTheme();
     const queryClient = useQueryClient();
 
     const [currentPassword, setCurrentPassword] = useState("");

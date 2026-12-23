@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { colors, iconSizes, shadows } from "@/theme";
+import { iconSizes, shadows, useTheme } from "@/theme";
 
 export interface AuthWaveLayoutProps {
     children: ReactNode;
@@ -12,6 +12,7 @@ export interface AuthWaveLayoutProps {
 }
 
 export function AuthWaveLayout({ children, showBack = false, onBackPress }: AuthWaveLayoutProps) {
+    const { colors } = useTheme();
     return (
         <SafeAreaView
             className="flex-1"

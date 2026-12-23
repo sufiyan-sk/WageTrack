@@ -7,7 +7,7 @@ import { Switch, Text, TouchableOpacity, View } from "react-native";
 import { attendanceApi } from "@/features/attendance/attendanceApi";
 import { ATTENDANCE_STATUS_META, type AttendanceStatus } from "@/features/attendance/types";
 import { ApiClientError } from "@/lib/httpClient";
-import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 import { DatePickerField } from "./DatePickerField";
 import { EmptyState } from "./EmptyState";
@@ -37,6 +37,7 @@ export function BulkAttendancePanel({
     onChangeDate,
     onBackPress,
 }: BulkAttendancePanelProps) {
+    const { colors } = useTheme();
     const queryClient = useQueryClient();
 
     const [bulkStatus, setBulkStatus] = useState<AttendanceStatus>("PRESENT");
@@ -239,7 +240,7 @@ export function BulkAttendancePanel({
                         style={[
                             typography.caption,
                             {
-                                color: feedback.tone === "success" ? "#1B8A56" : colors.danger,
+                                color: feedback.tone === "success" ? colors.successText : colors.danger,
                             },
                         ]}
                     >

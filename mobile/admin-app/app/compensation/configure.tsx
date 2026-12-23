@@ -401,7 +401,7 @@ export default function ConfigureCompensationScreen() {
                                             borderRadius: borderRadius.md,
                                             backgroundColor: colors.primarySoft,
                                             borderWidth: 1,
-                                            borderColor: "#DCD5FA",
+                                            borderColor: colors.primaryBorderSoft,
                                         }}
                                     >
                                         <View className="flex-row items-center gap-2">

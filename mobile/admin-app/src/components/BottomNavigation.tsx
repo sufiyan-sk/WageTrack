@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -22,6 +22,7 @@ export interface BottomNavigationProps {
 }
 
 export function BottomNavigation({ items, activeKey, onSelect }: BottomNavigationProps) {
+    const { colors } = useTheme();
     const insets = useSafeAreaInsets();
     const bottomPad = Math.max(insets.bottom, 10);
 
@@ -130,7 +131,7 @@ export function BottomNavigation({ items, activeKey, onSelect }: BottomNavigatio
                                     width: 56,
                                     height: 56,
                                     borderRadius: 28,
-                                    backgroundColor: isActive ? colors.primaryDark : colors.primary,
+                                    backgroundColor: isActive ? colors.primaryDeep : colors.primary,
                                     alignItems: "center",
                                     justifyContent: "center",
                                     borderWidth: 4,

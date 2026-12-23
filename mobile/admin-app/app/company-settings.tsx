@@ -30,11 +30,12 @@ import type { DateFormatOption } from "@/features/auth/types";
 import { companyApi } from "@/features/company/companyApi";
 import type { BranchItem } from "@/features/company/types";
 import { ApiClientError } from "@/lib/httpClient";
-import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, spacing, typography, useTheme } from "@/theme";
 
 export default function CompanySettingsScreen() {
     const queryClient = useQueryClient();
     const { user, refreshUser, signOut } = useAuth();
+    const { colors } = useTheme();
     const canManageCompany = hasPermission(user, "company.settings.manage");
 
     const companyQuery = useQuery({
@@ -517,7 +518,7 @@ export default function CompanySettingsScreen() {
                                                 {
                                                     color:
                                                         companyFeedback.tone === "success"
-                                                            ? "#1B8A56"
+                                                            ? colors.successText
                                                             : colors.danger,
                                                 },
                                             ]}
@@ -749,7 +750,7 @@ export default function CompanySettingsScreen() {
                                                             {
                                                                 color: branch.is_active
                                                                     ? colors.warning
-                                                                    : "#1B8A56",
+                                                                    : colors.successText,
                                                             },
                                                         ]}
                                                     >

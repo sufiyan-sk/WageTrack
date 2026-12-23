@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState, type ComponentProps } from "react";
 import { Text, TextInput, TouchableOpacity, View, type KeyboardTypeOptions } from "react-native";
 
-import { borderRadius, colors, iconSizes, typography } from "@/theme";
+import { borderRadius, iconSizes, typography, useTheme } from "@/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -41,6 +41,7 @@ export function FormInput({
     editable = true,
     variant = "outlined",
 }: FormInputProps) {
+    const { colors } = useTheme();
     const [hidden, setHidden] = useState(secureTextEntry);
     const hasError = Boolean(error);
 

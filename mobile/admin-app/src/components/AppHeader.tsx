@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 
 import { EmployeeAvatar } from "./EmployeeAvatar";
-import { colors, iconSizes, shadows, typography } from "@/theme";
+import { iconSizes, shadows, typography, useTheme } from "@/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -37,6 +37,7 @@ export function AppHeader({
     onAvatarPress,
     actions = [],
 }: AppHeaderProps) {
+    const { colors } = useTheme();
     const avatarElement = avatarName ? (
         <EmployeeAvatar
             name={avatarName}

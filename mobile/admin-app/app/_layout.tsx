@@ -10,9 +10,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorState } from "@/components/ErrorState";
 import { PortalProvider } from "@/components/PortalHost";
 import { SecondaryButton } from "@/components/SecondaryButton";
+import { authApi } from "@/features/auth/authApi";
 import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
 import { queryClient } from "@/lib/queryClient";
-import { colors, typography } from "@/theme";
+import { ThemeProvider, typography, useTheme } from "@/theme";
 
 function AuthGateNavigator() {
     const {
@@ -23,7 +24,26 @@ function AuthGateNavigator() {
         onboardingStatus,
         justCompletedOnboarding,
     } = useAuth();
+    const { colors, isDark, setThemeMode } = useTheme();
     const segments = useSegments();
+
+    useEffect(() => {
+        if (status !== "authenticated") return;
+        let mounted = true;
+        void authApi
+            .getPreferences()
+            .then((prefs) => {
+                if (mounted && prefs.theme_mode) {
+                    setThemeMode(prefs.theme_mode);
+                }
+            })
+            .catch(() => {
+                // Keep locally cached theme preference if offline
+            });
+        return () => {
+            mounted = false;
+        };
+    }, [status, setThemeMode]);
 
     const group = segments[0];
     const inAuthGroup = group === "(auth)";
@@ -116,26 +136,31 @@ function AuthGateNavigator() {
     }
 
     return (
-        <Stack
-            screenOptions={{
-                headerShown: false,
-                animation: "fade",
-            }}
-        />
+        <>
+            <StatusBar style={isDark ? "light" : "dark"} />
+            <Stack
+                screenOptions={{
+                    headerShown: false,
+                    animation: "fade",
+                    contentStyle: { backgroundColor: colors.background },
+                }}
+            />
+        </>
     );
 }
 
 export default function RootLayout() {
     return (
         <SafeAreaProvider>
-            <QueryClientProvider client={queryClient}>
-                <AuthProvider>
-                    <PortalProvider>
-                        <StatusBar style="dark" />
-                        <AuthGateNavigator />
-                    </PortalProvider>
-                </AuthProvider>
-            </QueryClientProvider>
+            <ThemeProvider>
+                <QueryClientProvider client={queryClient}>
+                    <AuthProvider>
+                        <PortalProvider>
+                            <AuthGateNavigator />
+                        </PortalProvider>
+                    </AuthProvider>
+                </QueryClientProvider>
+            </ThemeProvider>
         </SafeAreaProvider>
     );
 }

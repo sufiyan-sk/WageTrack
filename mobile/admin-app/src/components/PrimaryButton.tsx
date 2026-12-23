@@ -3,7 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { ComponentProps } from "react";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 
-import { borderRadius, colors, gradients, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -32,6 +32,7 @@ export function PrimaryButton({
     fullWidth = true,
     accessibilityLabel,
 }: PrimaryButtonProps) {
+    const { colors, gradients } = useTheme();
     const isDisabled = disabled || loading;
 
     if (shape === "circular") {

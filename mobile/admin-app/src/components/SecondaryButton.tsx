@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 
-import { borderRadius, colors, iconSizes, typography } from "@/theme";
+import { borderRadius, iconSizes, typography, useTheme } from "@/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -29,6 +29,7 @@ export function SecondaryButton({
     fullWidth = true,
     accessibilityLabel,
 }: SecondaryButtonProps) {
+    const { colors } = useTheme();
     const isDisabled = disabled || loading;
     const height = size === "lg" ? 52 : 42;
 
@@ -36,7 +37,7 @@ export function SecondaryButton({
         tone === "danger"
             ? {
                   bg: colors.dangerSoft,
-                  border: "#F7C9CE",
+                  border: colors.dangerBorderSoft,
                   text: colors.danger,
               }
             : tone === "neutral"
@@ -47,7 +48,7 @@ export function SecondaryButton({
                 }
               : {
                     bg: colors.primarySoft,
-                    border: "#DCD5FA",
+                    border: colors.primaryBorderSoft,
                     text: colors.primary,
                 };
 

@@ -70,7 +70,7 @@ export default function SignupScreen() {
                         borderRadius: borderRadius.md,
                         backgroundColor: colors.dangerSoft,
                         borderWidth: 1,
-                        borderColor: "#F5C2C8",
+                        borderColor: colors.dangerBorderSoft,
                     }}
                 >
                     <Text style={[typography.caption, { color: colors.danger }]}>

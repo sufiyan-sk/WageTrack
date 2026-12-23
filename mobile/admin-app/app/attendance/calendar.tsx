@@ -17,7 +17,7 @@ import {
 import { attendanceApi, formatWorkedMinutes } from "@/features/attendance/attendanceApi";
 import { ATTENDANCE_STATUS_META, type AttendanceRosterItem } from "@/features/attendance/types";
 import { employeeApi } from "@/features/employees/employeeApi";
-import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, spacing, typography, useTheme } from "@/theme";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -42,6 +42,7 @@ function formatMonthTitle(monthKey: string): string {
 }
 
 export default function AttendanceCalendarScreen() {
+    const { colors } = useTheme();
     const portal = usePortal();
     const params = useLocalSearchParams<{ employeeId?: string; date?: string }>();
     const [monthKey, setMonthKey] = useState(
@@ -215,26 +216,26 @@ export default function AttendanceCalendarScreen() {
                                     {
                                         label: "Present",
                                         val: summary.present,
-                                        bg: "#E8F8F0",
-                                        fg: "#1B8A56",
+                                        bg: colors.successSoft,
+                                        fg: colors.successText,
                                     },
                                     {
                                         label: "Half Day",
                                         val: summary.half_day,
-                                        bg: "#FFF6E5",
-                                        fg: "#A87414",
+                                        bg: colors.warningSoft,
+                                        fg: colors.warningText,
                                     },
                                     {
                                         label: "Absent",
                                         val: summary.absent,
-                                        bg: "#FDECEF",
-                                        fg: "#C23B48",
+                                        bg: colors.dangerSoft,
+                                        fg: colors.dangerText,
                                     },
                                     {
                                         label: "Leave/Off",
                                         val: summary.leave + summary.holiday + summary.weekly_off,
-                                        bg: "#EAF2FF",
-                                        fg: "#2563C9",
+                                        bg: colors.infoSoft,
+                                        fg: colors.infoText,
                                     },
                                 ].map((item) => (
                                     <View

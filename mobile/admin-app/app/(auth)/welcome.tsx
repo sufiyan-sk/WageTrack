@@ -4,9 +4,10 @@ import { useState } from "react";
 import { Modal, Text, TouchableOpacity, View } from "react-native";
 
 import { AuthWaveLayout, PrimaryButton, SecondaryButton } from "@/components";
-import { borderRadius, colors, shadows, typography } from "@/theme";
+import { borderRadius, shadows, typography, useTheme } from "@/theme";
 
 export default function WelcomeScreen() {
+    const { colors } = useTheme();
     const [legalDoc, setLegalDoc] = useState<"privacy" | "terms" | null>(null);
 
     return (

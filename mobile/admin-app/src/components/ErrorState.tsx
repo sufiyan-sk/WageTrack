@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Text, View } from "react-native";
 
 import { SecondaryButton } from "./SecondaryButton";
-import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 export interface ErrorStateProps {
     title?: string;
@@ -17,6 +17,7 @@ export function ErrorState({
     retryLabel = "Try Again",
     onRetry,
 }: ErrorStateProps) {
+    const { colors } = useTheme();
     return (
         <View
             className="items-center px-6 py-7"
@@ -26,7 +27,7 @@ export function ErrorState({
                     backgroundColor: colors.surface,
                     borderRadius: borderRadius.xl,
                     borderWidth: 1,
-                    borderColor: "#F5D2D6",
+                    borderColor: colors.dangerBorderSoft,
                 },
             ]}
         >

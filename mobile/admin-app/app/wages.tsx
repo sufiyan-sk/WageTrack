@@ -36,7 +36,7 @@ import type { PayrollPreviewResponse, SalaryOverviewEmployeeRow } from "@/featur
 import { formatCurrency } from "@/features/wages/wagesApi";
 import { ApiClientError } from "@/lib/httpClient";
 import { navigateToPreviewTab, PREVIEW_NAV_ITEMS } from "@/navigation/previewNav";
-import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, spacing, typography, useTheme } from "@/theme";
 
 function shiftMonth(ym: string, deltaMonths: number): string {
     const parts = ym.split("-").map(Number);
@@ -69,6 +69,7 @@ function payrollStatusMeta(status: SalaryOverviewEmployeeRow["payroll_status"]):
 }
 
 export default function WagesOverviewScreen() {
+    const { colors } = useTheme();
     const params = useLocalSearchParams<{ month?: string }>();
     const portal = usePortal();
     const queryClient = useQueryClient();
@@ -778,6 +779,7 @@ export default function WagesOverviewScreen() {
 }
 
 function SummaryLine({ label, value }: { label: string; value: string }) {
+    const { colors } = useTheme();
     return (
         <View className="flex-row items-center justify-between">
             <Text style={[typography.caption, { color: colors.textSecondary }]}>{label}</Text>

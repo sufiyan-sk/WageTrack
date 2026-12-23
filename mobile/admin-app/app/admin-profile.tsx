@@ -13,7 +13,7 @@ import {
 } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getEffectiveRole, getRoleLabel } from "@/features/auth/permissions";
-import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, spacing, typography, useTheme } from "@/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -30,6 +30,7 @@ function ProfileActionRow({
     onPress: () => void;
     accent?: boolean;
 }) {
+    const { colors } = useTheme();
     return (
         <TouchableOpacity
             onPress={onPress}
@@ -87,6 +88,7 @@ function ProfileActionRow({
 
 export default function AdminProfileScreen() {
     const { user, memberships, signOut } = useAuth();
+    const { colors } = useTheme();
     const [logoutOpen, setLogoutOpen] = useState(false);
     const effectiveRole = getEffectiveRole(user);
 

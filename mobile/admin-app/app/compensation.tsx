@@ -251,7 +251,7 @@ export default function CompensationListScreen() {
                                             borderWidth: 1,
                                             borderColor: isHistorical
                                                 ? colors.borderSubtle
-                                                : "#DCD5FA",
+                                                : colors.primaryBorderSoft,
                                         },
                                     ]}
                                 >

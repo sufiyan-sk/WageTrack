@@ -8,7 +8,7 @@ import { z } from "zod";
 import { AuthWaveLayout, FormInput, PrimaryButton } from "@/components";
 import { ApiClientError, authApi } from "@/features/auth/authApi";
 import { useAuth } from "@/features/auth/AuthContext";
-import { borderRadius, colors, shadows, typography } from "@/theme";
+import { borderRadius, shadows, typography, useTheme } from "@/theme";
 
 const loginSchema = z.object({
     email: z.string().trim().email("Enter a valid email address."),
@@ -18,6 +18,7 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginScreen() {
+    const { colors } = useTheme();
     const params = useLocalSearchParams<{ email?: string }>();
     const { loginWithPassword } = useAuth();
     const [serverError, setServerError] = useState<string | null>(null);
@@ -107,7 +108,7 @@ export default function LoginScreen() {
                         borderRadius: borderRadius.md,
                         backgroundColor: colors.dangerSoft,
                         borderWidth: 1,
-                        borderColor: "#F5C2C8",
+                        borderColor: colors.dangerBorderSoft,
                     }}
                 >
                     <Text style={[typography.caption, { color: colors.danger }]}>

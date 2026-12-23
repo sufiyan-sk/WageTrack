@@ -3,7 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { ComponentProps } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 
-import { borderRadius, colors, gradients, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -32,7 +32,7 @@ export function SummaryCard({
     heroValue,
     subtitle,
     badgeText,
-    badgeDotColor = colors.success,
+    badgeDotColor,
     ringLabel,
     ringValue,
     metrics = [],
@@ -40,6 +40,8 @@ export function SummaryCard({
     onActionPress,
     variant = "deep",
 }: SummaryCardProps) {
+    const { colors, gradients } = useTheme();
+    const resolvedDotColor = badgeDotColor ?? colors.success;
     const grad = variant === "vibrant" ? gradients.heroVibrant : gradients.heroDeep;
 
     return (
@@ -100,7 +102,7 @@ export function SummaryCard({
                                         width: 6,
                                         height: 6,
                                         borderRadius: borderRadius.pill,
-                                        backgroundColor: badgeDotColor,
+                                        backgroundColor: resolvedDotColor,
                                     }}
                                 />
                                 <Text style={[typography.micro, { color: colors.textOnPrimary }]}>

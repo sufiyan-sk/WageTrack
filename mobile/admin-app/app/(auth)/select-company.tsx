@@ -13,9 +13,10 @@ import {
 import { ApiClientError } from "@/features/auth/authApi";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getRoleLabel } from "@/features/auth/permissions";
-import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 export default function SelectCompanyScreen() {
+    const { colors } = useTheme();
     const params = useLocalSearchParams<{ mode?: string }>();
     const isSwitchMode = params.mode === "switch";
     const { memberships, activeCompanyId, selectCompany, signOut, user } = useAuth();
@@ -62,7 +63,7 @@ export default function SelectCompanyScreen() {
                         borderRadius: borderRadius.md,
                         backgroundColor: colors.dangerSoft,
                         borderWidth: 1,
-                        borderColor: "#F5C2C8",
+                        borderColor: colors.dangerBorderSoft,
                     }}
                 >
                     <Text style={[typography.caption, { color: colors.danger }]}>{errorMsg}</Text>

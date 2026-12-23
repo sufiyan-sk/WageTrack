@@ -1,6 +1,6 @@
 import { Image, Text, View } from "react-native";
 
-import { borderRadius, colors, typography } from "@/theme";
+import { borderRadius, typography, useTheme } from "@/theme";
 
 export interface EmployeeAvatarProps {
     name: string;
@@ -25,6 +25,7 @@ function getInitials(name: string): string {
 }
 
 export function EmployeeAvatar({ name, imageUri, size = "md", statusColor }: EmployeeAvatarProps) {
+    const { colors } = useTheme();
     const dims = SIZE_MAP[size];
 
     return (

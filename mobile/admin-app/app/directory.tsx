@@ -23,7 +23,7 @@ import { employeeApi } from "@/features/employees/employeeApi";
 import type { EmploymentStatus } from "@/features/employees/types";
 import { ApiClientError } from "@/lib/httpClient";
 import { navigateToPreviewTab, PREVIEW_NAV_ITEMS } from "@/navigation/previewNav";
-import { borderRadius, colors, shadows, spacing, typography } from "@/theme";
+import { borderRadius, shadows, spacing, typography, useTheme } from "@/theme";
 
 const STATUS_FILTERS: { label: string; value: EmploymentStatus | "" }[] = [
     { label: "All Status", value: "" },
@@ -32,22 +32,26 @@ const STATUS_FILTERS: { label: string; value: EmploymentStatus | "" }[] = [
     { label: "Terminated", value: "TERMINATED" },
 ];
 
-function badgeForStatus(status: EmploymentStatus): {
+function badgeForStatus(
+    status: EmploymentStatus,
+    c: { success: string; warning: string; danger: string },
+): {
     label: string;
     tone: BadgeTone;
     dotColor: string;
 } {
     switch (status) {
         case "ACTIVE":
-            return { label: "Active", tone: "success", dotColor: colors.success };
+            return { label: "Active", tone: "success", dotColor: c.success };
         case "INACTIVE":
-            return { label: "Inactive", tone: "warning", dotColor: colors.warning };
+            return { label: "Inactive", tone: "warning", dotColor: c.warning };
         case "TERMINATED":
-            return { label: "Terminated", tone: "danger", dotColor: colors.danger };
+            return { label: "Terminated", tone: "danger", dotColor: c.danger };
     }
 }
 
 export default function EmployeeDirectoryScreen() {
+    const { colors } = useTheme();
     const [searchInput, setSearchInput] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
     const [selectedBranchId, setSelectedBranchId] = useState<string>("");
@@ -367,12 +371,12 @@ export default function EmployeeDirectoryScreen() {
                                                 paddingVertical: 6,
                                                 borderRadius: borderRadius.pill,
                                                 backgroundColor: active
-                                                    ? colors.primaryDark
+                                                    ? colors.primaryDeep
                                                     : colors.primarySoft,
                                                 borderWidth: 1,
                                                 borderColor: active
-                                                    ? colors.primaryDark
-                                                    : "#DCD5FA",
+                                                    ? colors.primaryDeep
+                                                    : colors.primaryBorderSoft,
                                             }}
                                         >
                                             <Text
@@ -433,7 +437,7 @@ export default function EmployeeDirectoryScreen() {
                     ) : (
                         <>
                             {employees.map((emp) => {
-                                const badge = badgeForStatus(emp.employment_status);
+                                const badge = badgeForStatus(emp.employment_status, colors);
                                 const branchNames = emp.assigned_branches
                                     .map((b) => b.name)
                                     .join(" + ");

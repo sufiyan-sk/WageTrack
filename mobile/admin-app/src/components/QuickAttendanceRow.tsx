@@ -3,7 +3,7 @@ import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 
 import { formatWorkedMinutes } from "@/features/attendance/attendanceApi";
 import { ATTENDANCE_STATUS_META, type AttendanceRosterItem } from "@/features/attendance/types";
-import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 import { EmployeeAvatar } from "./EmployeeAvatar";
 import { StatusBadge, type BadgeTone } from "./StatusBadge";
@@ -31,6 +31,7 @@ export function QuickAttendanceRow({
     onPressRow,
     onQuickMarkPresent,
 }: QuickAttendanceRowProps) {
+    const { colors } = useTheme();
     const meta = ATTENDANCE_STATUS_META[employee.status];
     const isNotMarked = employee.status === "NOT_MARKED";
 
@@ -46,7 +47,7 @@ export function QuickAttendanceRow({
                     backgroundColor: colors.surface,
                     borderRadius: borderRadius.lg,
                     borderWidth: 1,
-                    borderColor: isNotMarked ? "#DCD5FA" : colors.borderSubtle,
+                    borderColor: isNotMarked ? colors.primaryBorderSoft : colors.borderSubtle,
                     paddingHorizontal: 12,
                     paddingVertical: 11,
                 },

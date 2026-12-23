@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 
-import { borderRadius, colors, typography } from "@/theme";
+import { borderRadius, typography, useTheme, type ThemeColors } from "@/theme";
 
 export type BadgeTone = "success" | "warning" | "danger" | "primary" | "info" | "neutral";
 
@@ -11,14 +11,16 @@ export interface StatusBadgeProps {
     size?: "sm" | "md";
 }
 
-const TONE_MAP: Record<BadgeTone, { bg: string; text: string; dot: string }> = {
-    success: { bg: colors.successSoft, text: "#1B8A56", dot: colors.success },
-    warning: { bg: colors.warningSoft, text: "#A87414", dot: colors.warning },
-    danger: { bg: colors.dangerSoft, text: "#C23B48", dot: colors.danger },
-    primary: { bg: colors.primarySoft, text: colors.primaryDark, dot: colors.primary },
-    info: { bg: colors.infoSoft, text: "#2563C9", dot: colors.info },
-    neutral: { bg: colors.surfaceMuted, text: colors.textSecondary, dot: colors.textSecondary },
-};
+function getToneMap(c: ThemeColors): Record<BadgeTone, { bg: string; text: string; dot: string }> {
+    return {
+        success: { bg: c.successSoft, text: c.successText, dot: c.success },
+        warning: { bg: c.warningSoft, text: c.warningText, dot: c.warning },
+        danger: { bg: c.dangerSoft, text: c.dangerText, dot: c.danger },
+        primary: { bg: c.primarySoft, text: c.primaryDark, dot: c.primary },
+        info: { bg: c.infoSoft, text: c.infoText, dot: c.info },
+        neutral: { bg: c.surfaceMuted, text: c.textSecondary, dot: c.textSecondary },
+    };
+}
 
 export function StatusBadge({
     label,
@@ -26,7 +28,8 @@ export function StatusBadge({
     showDot = true,
     size = "sm",
 }: StatusBadgeProps) {
-    const palette = TONE_MAP[tone];
+    const { colors } = useTheme();
+    const palette = getToneMap(colors)[tone];
 
     return (
         <View

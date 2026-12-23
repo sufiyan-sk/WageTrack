@@ -8,7 +8,7 @@ import { AppHeader, ErrorState, LoadingState, PrimaryButton } from "@/components
 import { ApiClientError, authApi } from "@/features/auth/authApi";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { DateFormatOption, ThemeMode, UserPreferencesData } from "@/features/auth/types";
-import { borderRadius, colors, shadows, spacing, typography } from "@/theme";
+import { borderRadius, shadows, spacing, typography, useTheme } from "@/theme";
 
 const NOTIFICATION_TOGGLES: {
     key: keyof Pick<
@@ -58,6 +58,7 @@ const NOTIFICATION_TOGGLES: {
 export default function PreferencesSettingsScreen() {
     const queryClient = useQueryClient();
     const { refreshUser } = useAuth();
+    const { colors, isDark, setThemeMode } = useTheme();
 
     const prefsQuery = useQuery({
         queryKey: ["auth", "preferences"],
@@ -80,6 +81,7 @@ export default function PreferencesSettingsScreen() {
         onSuccess: async (updated) => {
             queryClient.setQueryData(["auth", "preferences"], updated);
             setForm(updated);
+            setThemeMode(updated.theme_mode);
             await refreshUser();
             setFeedback({ tone: "success", text: "Preferences saved." });
         },
@@ -212,7 +214,11 @@ export default function PreferencesSettingsScreen() {
                                                 true: colors.primaryLight,
                                             }}
                                             thumbColor={
-                                                form[item.key] ? colors.primary : "#f4f3f4"
+                                                form[item.key]
+                                                    ? colors.primary
+                                                    : isDark
+                                                      ? "#9D9AB5"
+                                                      : "#f4f3f4"
                                             }
                                         />
                                     </View>
@@ -354,7 +360,10 @@ export default function PreferencesSettingsScreen() {
                                         return (
                                             <TouchableOpacity
                                                 key={mode}
-                                                onPress={() => setForm({ ...form, theme_mode: mode })}
+                                                onPress={() => {
+                                                    setForm({ ...form, theme_mode: mode });
+                                                    setThemeMode(mode);
+                                                }}
                                                 className="flex-1 items-center py-2.5"
                                                 style={{
                                                     borderRadius: borderRadius.md,

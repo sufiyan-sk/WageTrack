@@ -1,7 +1,7 @@
 import { Text, TouchableOpacity, View } from "react-native";
 
 import type { AttendanceFilterTab, AttendanceSummaryCounts } from "@/features/attendance/types";
-import { borderRadius, colors, shadows, typography } from "@/theme";
+import { borderRadius, shadows, typography, useTheme } from "@/theme";
 
 export interface AttendanceSummaryStripProps {
     summary: AttendanceSummaryCounts;
@@ -14,6 +14,7 @@ export function AttendanceSummaryStrip({
     activeFilter,
     onSelectFilter,
 }: AttendanceSummaryStripProps) {
+    const { colors } = useTheme();
     const tiles: {
         key: AttendanceFilterTab;
         label: string;
@@ -27,7 +28,7 @@ export function AttendanceSummaryStrip({
             label: "Present",
             value: summary.present,
             bg: colors.successSoft,
-            text: "#1B8A56",
+            text: colors.successText,
             border: colors.success,
         },
         {
@@ -35,7 +36,7 @@ export function AttendanceSummaryStrip({
             label: "Half Day",
             value: summary.half_day,
             bg: colors.warningSoft,
-            text: "#A87414",
+            text: colors.warningText,
             border: colors.warning,
         },
         {
@@ -43,7 +44,7 @@ export function AttendanceSummaryStrip({
             label: "Absent",
             value: summary.absent,
             bg: colors.dangerSoft,
-            text: "#C23B48",
+            text: colors.dangerText,
             border: colors.danger,
         },
         {

@@ -202,7 +202,7 @@ export default function BranchesSetupScreen() {
                                     backgroundColor: colors.primarySoft,
                                     borderRadius: borderRadius.lg,
                                     borderWidth: 1,
-                                    borderColor: "#DCD5FA",
+                                    borderColor: colors.primaryBorderSoft,
                                 },
                             ]}
                         >

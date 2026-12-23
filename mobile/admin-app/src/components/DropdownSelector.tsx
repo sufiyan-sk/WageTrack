@@ -20,7 +20,7 @@ import {
     View,
 } from "react-native";
 
-import { borderRadius, colors, iconSizes, shadows, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, typography, useTheme } from "@/theme";
 
 import { EmployeeAvatar } from "./EmployeeAvatar";
 import { usePortal } from "./PortalHost";
@@ -74,6 +74,7 @@ function HighlightedOptionLabel({
     query: string;
     isSelected: boolean;
 }) {
+    const { colors } = useTheme();
     const trimmed = query.trim();
     if (!trimmed) {
         return (
@@ -144,6 +145,7 @@ export function DropdownSelector<T extends string = string>({
     open: openProp,
     onOpenChange,
 }: DropdownSelectorProps<T>) {
+    const { colors } = useTheme();
     const portalId = useId();
     const portalKey = `dropdown-selector-${portalId}`;
     const portal = usePortal();
@@ -421,6 +423,7 @@ export function DropdownSelector<T extends string = string>({
             </View>
         ),
         [
+            colors,
             dropdownMaxHeight,
             emptySubtitle,
             emptyTitle,
@@ -508,7 +511,7 @@ export function DropdownSelector<T extends string = string>({
                             borderRadius: borderRadius.md,
                             backgroundColor: isOpen ? colors.primaryLavender : colors.primarySoft,
                             borderWidth: 1,
-                            borderColor: isOpen ? colors.primary : "#DCD5FA",
+                            borderColor: isOpen ? colors.primary : colors.primaryBorderSoft,
                             maxWidth: 136,
                         },
                     ]}

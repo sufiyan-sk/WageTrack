@@ -17,7 +17,7 @@ import { getRoleLabel } from "@/features/auth/permissions";
 import { teamApi } from "@/features/auth/teamApi";
 import { tokenStorage } from "@/features/auth/tokenStorage";
 import type { InvitationPreviewResponse } from "@/features/auth/types";
-import { borderRadius, colors, shadows, typography } from "@/theme";
+import { borderRadius, shadows, typography, useTheme } from "@/theme";
 
 function extractTokenValue(rawInput: string): string {
     const trimmed = rawInput.trim();
@@ -26,6 +26,7 @@ function extractTokenValue(rawInput: string): string {
 }
 
 export default function AcceptInviteScreen() {
+    const { colors } = useTheme();
     const params = useLocalSearchParams<{ token?: string }>();
     const initialToken = typeof params.token === "string" ? params.token : "";
     const { user, status, completeAuthenticatedSession } = useAuth();
@@ -139,7 +140,7 @@ export default function AcceptInviteScreen() {
                         borderRadius: borderRadius.md,
                         backgroundColor: colors.dangerSoft,
                         borderWidth: 1,
-                        borderColor: "#F5C2C8",
+                        borderColor: colors.dangerBorderSoft,
                     }}
                 >
                     <Text style={[typography.caption, { color: colors.danger }]}>{errorMsg}</Text>

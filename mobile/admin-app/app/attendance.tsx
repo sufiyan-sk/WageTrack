@@ -28,7 +28,7 @@ import type { AttendanceFilterTab, AttendanceRosterItem } from "@/features/atten
 import { companyApi } from "@/features/company/companyApi";
 import { ApiClientError } from "@/lib/httpClient";
 import { navigateToPreviewTab, PREVIEW_NAV_ITEMS } from "@/navigation/previewNav";
-import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, spacing, typography, useTheme } from "@/theme";
 
 const EXTRA_FILTER_TABS: { key: AttendanceFilterTab; label: string }[] = [
     { key: "ALL", label: "All" },
@@ -78,6 +78,7 @@ function formatDateLabel(isoDate: string): string {
 }
 
 export default function DailyAttendanceScreen() {
+    const { colors } = useTheme();
     const portal = usePortal();
     const params = useLocalSearchParams<{ mode?: string; date?: string }>();
     const queryClient = useQueryClient();

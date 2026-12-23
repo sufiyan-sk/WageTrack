@@ -52,7 +52,7 @@ import type {
 import { formatCurrency } from "@/features/wages/wagesApi";
 import { ApiClientError } from "@/lib/httpClient";
 import { navigateToPreviewTab, PREVIEW_NAV_ITEMS } from "@/navigation/previewNav";
-import { borderRadius, colors, iconSizes, shadows, spacing, typography } from "@/theme";
+import { borderRadius, iconSizes, shadows, spacing, typography, useTheme } from "@/theme";
 
 type PaySection = "actions" | "history" | "payments";
 
@@ -111,6 +111,7 @@ function formatMonthLabel(ym: string): string {
 }
 
 export default function PayHubScreen() {
+    const { colors } = useTheme();
     const params = useLocalSearchParams<{
         section?: string;
         employeeId?: string;
@@ -1242,7 +1243,7 @@ export default function PayHubScreen() {
                                     style={{
                                         backgroundColor: colors.primarySoft,
                                         borderWidth: 1,
-                                        borderColor: "#DCD5FA",
+                                        borderColor: colors.primaryBorderSoft,
                                     }}
                                 >
                                     <Text
@@ -1689,6 +1690,7 @@ function TransactionRowCard({
     currency: string;
     onReverse: () => void;
 }) {
+    const { colors } = useTheme();
     const isAdvance = tx.transaction_type === "ADVANCE";
     const isReversed = tx.status !== "ACTIVE";
     const statusLabel = RECOVERY_STATUS_LABELS[tx.recovery_status] ?? tx.recovery_status;
